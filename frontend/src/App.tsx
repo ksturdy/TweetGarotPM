@@ -115,6 +115,7 @@ import ProjectDrawings from './pages/projects/ProjectDrawings';
 import ProjectCostModel from './pages/projects/ProjectCostModel';
 import ProjectPhotos from './pages/projects/ProjectPhotos';
 import PreJobChecklist from './pages/projects/PreJobChecklist';
+import PostJobMeeting from './pages/projects/PostJobMeeting';
 import DrawingDetail from './pages/projects/DrawingDetail';
 import DrawingViewerPage from './components/drawings/viewer/DrawingViewerPage';
 import ProjectFinancials from './pages/projects/ProjectFinancials';
@@ -593,6 +594,7 @@ const App: React.FC = () => {
                 <Route path="/projects/:id/info" element={<ProjectDetail />} />
                 <Route path="/projects/:projectId/pre-job-checklist/wizard" element={<PreJobWizard />} />
                 <Route path="/projects/:projectId/pre-job-checklist" element={<PreJobChecklist />} />
+                <Route path="/projects/:projectId/post-job-meeting" element={<PostJobMeeting />} />
                 <Route path="/projects/:projectId/companies" element={<ProjectCompanies />} />
                 <Route path="/projects/:projectId/rfis" element={<RFIList />} />
                 <Route path="/projects/:projectId/rfis/new" element={<RFIForm />} />

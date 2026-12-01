@@ -151,6 +151,7 @@ const tradeShowRoutes = require('./routes/tradeShows');
 const projectPhotoRoutes = require('./routes/projectPhotos');
 const marketingMediaRoutes = require('./routes/marketingMedia');
 const preJobChecklistRoutes = require('./routes/preJobChecklist');
+const postJobMeetingRoutes = require('./routes/postJobMeeting');
 const itemCommentRoutes = require('./routes/itemComments');
 const plumbingDesignRoutes = require('./routes/plumbingDesigns');
 const scopeJobMappingRoutes = require('./routes/scopeJobMappings');
@@ -350,6 +351,7 @@ app.use('/api/trade-shows', tradeShowRoutes);
 app.use('/api/project-photos', projectPhotoRoutes);
 app.use('/api/marketing-media', marketingMediaRoutes);
 app.use('/api/pre-job-checklist', preJobChecklistRoutes);
+app.use('/api/post-job-meeting', postJobMeetingRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

@@ -30,6 +30,13 @@ const MODULE_GROUPS: ModuleGroup[] = [
     ],
   },
   {
+    label: 'Close-Out',
+    icon: <AssessmentIcon />,
+    modules: [
+      { path: 'post-job-meeting', label: 'Post Job Meeting' },
+    ],
+  },
+  {
     label: 'Field',
     icon: <ConstructionIcon />,
     modules: [
