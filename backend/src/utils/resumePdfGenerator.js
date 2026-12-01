@@ -171,7 +171,7 @@ function generateResumeHtml(resume, projects = [], photoBase64 = '', template = 
   // Generate main content
 
   if (sections.projects) {
-    const projectsHtml = generateProjectsSection(cappedProjects);
+    const projectsHtml = generateProjectsSection(cappedProjects, resume.show_contract_amounts !== false);
     if (projectsHtml) mainSections.push(projectsHtml);
   }
 
@@ -285,7 +285,7 @@ function generateHobbiesSection(hobbies) {
   `;
 }
 
-function generateProjectsSection(projects) {
+function generateProjectsSection(projects, showContractAmounts = true) {
   if (!Array.isArray(projects) || projects.length === 0) return '';
 
   const items = projects.map(proj => {
@@ -302,7 +302,7 @@ function generateProjectsSection(projects) {
     if (proj.location) clientParts.push(escapeHtml(proj.location));
     const clientLine = clientParts.length > 0 ? `Client: ${clientParts.join(' • ')}` : '';
 
-    const valueText = formatCurrency(proj.project_value);
+    const valueText = showContractAmounts ? formatCurrency(proj.project_value) : '';
     const showSubheader = !!(clientLine || dateRange);
 
     return `

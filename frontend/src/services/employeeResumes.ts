@@ -24,6 +24,7 @@ export interface EmployeeResume {
   hobbies?: string[];
   references?: Reference[];
   is_active: boolean;
+  show_contract_amounts: boolean;
   template_id?: number | null;
   version_number: number;
   last_updated_by?: number;

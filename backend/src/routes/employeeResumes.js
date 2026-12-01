@@ -198,7 +198,8 @@ router.post('/', resumeUpload.single('resume'), async (req, res, next) => {
       skills: req.body.skills ? JSON.parse(req.body.skills) : [],
       education: req.body.education,
       template_id: req.body.template_id ? parseInt(req.body.template_id) : null,
-      is_active: req.body.is_active !== undefined ? req.body.is_active === 'true' : true
+      is_active: req.body.is_active !== undefined ? req.body.is_active === 'true' : true,
+      show_contract_amounts: req.body.show_contract_amounts !== undefined ? req.body.show_contract_amounts === 'true' : true
     };
 
     // Add file metadata if uploaded
@@ -253,7 +254,8 @@ router.put('/:id', resumeUpload.single('resume'), async (req, res, next) => {
       hobbies: req.body.hobbies ? JSON.parse(req.body.hobbies) : undefined,
       references: req.body.references ? JSON.parse(req.body.references) : undefined,
       template_id: req.body.template_id ? parseInt(req.body.template_id) : undefined,
-      is_active: req.body.is_active !== undefined ? req.body.is_active === 'true' : undefined
+      is_active: req.body.is_active !== undefined ? req.body.is_active === 'true' : undefined,
+      show_contract_amounts: req.body.show_contract_amounts !== undefined ? req.body.show_contract_amounts === 'true' : undefined
     };
 
     console.log('Parsed data:', {

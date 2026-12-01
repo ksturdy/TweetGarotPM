@@ -153,8 +153,17 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({ label, value, onCha
   );
 };
 
+const EMPTY_MANUAL: Partial<ResumeProject> = {
+  project_name: '',
+  customer_name: '',
+  project_value: undefined,
+  start_date: '',
+  end_date: '',
+  project_role: '',
+};
+
 const ResumeProjectManager: React.FC<Props> = ({ employeeId, value, onChange, limit }) => {
-  const [activeTab, setActiveTab] = useState<'database' | 'labor'>(employeeId ? 'labor' : 'database');
+  const [activeTab, setActiveTab] = useState<'database' | 'labor' | 'manual'>(employeeId ? 'labor' : 'database');
   const [searchTerm, setSearchTerm] = useState('');
   const [marketFilter, setMarketFilter] = useState('');
   const [customerFilter, setCustomerFilter] = useState('');
@@ -164,6 +173,8 @@ const ResumeProjectManager: React.FC<Props> = ({ employeeId, value, onChange, li
 
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState<Partial<ResumeProject>>({});
+
+  const [manualDraft, setManualDraft] = useState<Partial<ResumeProject>>({ ...EMPTY_MANUAL });
 
   // Fetch all projects from database
   const { data: dbProjects = [], isLoading } = useQuery<Project[]>({
@@ -286,6 +297,25 @@ const ResumeProjectManager: React.FC<Props> = ({ employeeId, value, onChange, li
     };
 
     onChange([...value, newProject as ResumeProject]);
+  };
+
+  const handleAddManual = () => {
+    if (!manualDraft.project_name?.trim()) return;
+    const newProject: Partial<ResumeProject> = {
+      project_name: manualDraft.project_name.trim(),
+      project_role: manualDraft.project_role?.trim() || '',
+      customer_name: manualDraft.customer_name?.trim() || '',
+      project_value: manualDraft.project_value || 0,
+      start_date: manualDraft.start_date || '',
+      end_date: manualDraft.end_date || '',
+      description: '',
+      square_footage: 0,
+      location: '',
+      markets: '',
+      display_order: value.length,
+    };
+    onChange([...value, newProject as ResumeProject]);
+    setManualDraft({ ...EMPTY_MANUAL });
   };
 
   const formatCurrency = (val: unknown) => {
@@ -530,6 +560,9 @@ const ResumeProjectManager: React.FC<Props> = ({ employeeId, value, onChange, li
         <button type="button" style={tabBtnStyle(activeTab === 'database')} onClick={() => setActiveTab('database')}>
           All Projects
         </button>
+        <button type="button" style={tabBtnStyle(activeTab === 'manual')} onClick={() => setActiveTab('manual')}>
+          Manual Entry
+        </button>
       </div>
 
       {/* ── Labor History Tab ── */}
@@ -606,6 +639,93 @@ const ResumeProjectManager: React.FC<Props> = ({ employeeId, value, onChange, li
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {/* ── Manual Entry Tab ── */}
+      {activeTab === 'manual' && (
+        <div>
+          <p style={{ fontSize: '0.9rem', color: '#6b7280', marginBottom: '1rem' }}>
+            Manually enter a project that is not in the database.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '0.75rem' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.2rem', color: '#374151' }}>
+                Project Name <span style={{ color: '#dc2626' }}>*</span>
+              </label>
+              <input
+                className="input"
+                style={{ width: '100%' }}
+                placeholder="e.g. River Oaks Medical Center"
+                value={manualDraft.project_name ?? ''}
+                onChange={e => setManualDraft(d => ({ ...d, project_name: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.2rem', color: '#374151' }}>Client</label>
+              <input
+                className="input"
+                style={{ width: '100%' }}
+                placeholder="e.g. HCA Healthcare"
+                value={manualDraft.customer_name ?? ''}
+                onChange={e => setManualDraft(d => ({ ...d, customer_name: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.2rem', color: '#374151' }}>Contract Amount ($)</label>
+              <input
+                className="input"
+                style={{ width: '100%' }}
+                type="text"
+                placeholder="0"
+                value={manualDraft.project_value != null ? manualDraft.project_value.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : ''}
+                onChange={e => {
+                  const raw = e.target.value.replace(/[^0-9]/g, '');
+                  setManualDraft(d => ({ ...d, project_value: raw === '' ? undefined : parseInt(raw, 10) }));
+                }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.2rem', color: '#374151' }}>Role</label>
+              <input
+                className="input"
+                style={{ width: '100%' }}
+                placeholder="e.g. Project Manager"
+                value={manualDraft.project_role ?? ''}
+                onChange={e => setManualDraft(d => ({ ...d, project_role: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.2rem', color: '#374151' }}>Start Date</label>
+              <input
+                className="input"
+                style={{ width: '100%' }}
+                type="date"
+                value={manualDraft.start_date ?? ''}
+                onChange={e => setManualDraft(d => ({ ...d, start_date: e.target.value || '' }))}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.2rem', color: '#374151' }}>End Date</label>
+              <input
+                className="input"
+                style={{ width: '100%' }}
+                type="date"
+                value={manualDraft.end_date ?? ''}
+                onChange={e => setManualDraft(d => ({ ...d, end_date: e.target.value || '' }))}
+              />
+            </div>
+          </div>
+          <div style={{ marginTop: '1rem' }}>
+            <button
+              type="button"
+              className="btnSecondary"
+              onClick={handleAddManual}
+              disabled={!manualDraft.project_name?.trim()}
+            >
+              + Add to Resume
+            </button>
+          </div>
         </div>
       )}
 

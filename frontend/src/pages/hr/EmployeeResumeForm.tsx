@@ -77,6 +77,7 @@ const EmployeeResumeForm: React.FC = () => {
     phone: '',
     email: '',
     is_active: true,
+    show_contract_amounts: true,
   });
 
   const [certifications, setCertifications] = useState<Certification[]>([]);
@@ -188,6 +189,7 @@ const EmployeeResumeForm: React.FC = () => {
         phone: formatPhoneNumber(existingResume.phone || ''),
         email: existingResume.email || '',
         is_active: existingResume.is_active,
+        show_contract_amounts: existingResume.show_contract_amounts !== false,
       });
       setCertifications(existingResume.certifications || []);
       setSkills(existingResume.skills || []);
@@ -300,6 +302,7 @@ const EmployeeResumeForm: React.FC = () => {
       hobbies,
       references,
       is_active: formData.is_active,
+      show_contract_amounts: formData.show_contract_amounts,
       version_number: existingResume?.version_number || 1,
       last_updated_by: existingResume?.last_updated_by,
       created_at: existingResume?.created_at || new Date().toISOString(),
@@ -479,6 +482,7 @@ const EmployeeResumeForm: React.FC = () => {
       data.append('hobbies', JSON.stringify(hobbies));
       data.append('references', JSON.stringify(references));
       data.append('is_active', formData.is_active.toString());
+      data.append('show_contract_amounts', formData.show_contract_amounts.toString());
       if (linkedEmployeeId) {
         data.append('employee_id', linkedEmployeeId.toString());
       }
@@ -1429,6 +1433,20 @@ const EmployeeResumeForm: React.FC = () => {
               />
               <span>Active (visible for proposal inclusion)</span>
             </label>
+          </div>
+
+          <div className="form-group" style={{ marginTop: '0.75rem' }}>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={formData.show_contract_amounts}
+                onChange={(e) => setFormData({ ...formData, show_contract_amounts: e.target.checked })}
+              />
+              <span>Show contract amounts on resume</span>
+            </label>
+            <p className="help-text" style={{ marginTop: '0.25rem' }}>
+              Uncheck to hide dollar values from the resume PDF and preview.
+            </p>
           </div>
         </div>
 

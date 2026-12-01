@@ -26,7 +26,8 @@ const EmployeeResume = {
       hobbies,
       references,
       template_id,
-      is_active = true
+      is_active = true,
+      show_contract_amounts = true
     } = data;
 
     const result = await db.query(
@@ -35,8 +36,8 @@ const EmployeeResume = {
         summary, certifications, skills, education,
         resume_file_name, resume_file_path, resume_file_size, resume_file_type,
         employee_photo_path, phone, email, address, languages, hobbies, "references",
-        is_active, version_number, last_updated_by, template_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
+        is_active, version_number, last_updated_by, template_id, show_contract_amounts
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
       RETURNING *`,
       [
         tenantId, employee_id, employee_name, job_title, years_experience,
@@ -44,7 +45,7 @@ const EmployeeResume = {
         education, resume_file_name, resume_file_path, resume_file_size,
         resume_file_type, employee_photo_path, phone, email, address,
         JSON.stringify(languages || []), hobbies || [], JSON.stringify(references || []),
-        is_active, 1, userId, template_id || null
+        is_active, 1, userId, template_id || null, show_contract_amounts
       ]
     );
     return result.rows[0];
@@ -135,7 +136,8 @@ const EmployeeResume = {
       hobbies,
       references,
       template_id,
-      is_active
+      is_active,
+      show_contract_amounts
     } = data;
 
     // Increment version number
@@ -166,8 +168,9 @@ const EmployeeResume = {
         template_id = COALESCE($21, template_id),
         version_number = $22,
         last_updated_by = $23,
+        show_contract_amounts = COALESCE($24, show_contract_amounts),
         updated_at = CURRENT_TIMESTAMP
-       WHERE id = $24 AND tenant_id = $25
+       WHERE id = $25 AND tenant_id = $26
        RETURNING *`,
       [
         employee_id, employee_name, job_title, years_experience,
@@ -178,7 +181,9 @@ const EmployeeResume = {
         languages ? JSON.stringify(languages) : null,
         hobbies || null, references ? JSON.stringify(references) : null,
         is_active, template_id ?? null,
-        newVersion, userId, id, tenantId
+        newVersion, userId,
+        show_contract_amounts !== undefined ? show_contract_amounts : null,
+        id, tenantId
       ]
     );
     return result.rows[0];

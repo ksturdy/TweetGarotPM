@@ -178,7 +178,7 @@ const ResumePreview: React.FC<ResumePreviewProps> = ({ resume, projects, photoPr
           <div className="resume-section">
             <h2 className="resume-section-title">Project Experience</h2>
             {cappedProjects.map((proj, index) => {
-              const valueText = formatCurrency(proj.project_value);
+              const valueText = resume.show_contract_amounts !== false ? formatCurrency(proj.project_value) : '';
               const hasDates = proj.start_date || proj.end_date;
               const clientLine = [proj.customer_name, proj.location].filter(Boolean).join(' • ');
               return (
