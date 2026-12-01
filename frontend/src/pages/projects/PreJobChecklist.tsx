@@ -1,5 +1,5 @@
 // @refresh reset
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { projectsApi } from '../../services/projects';
@@ -518,10 +518,13 @@ const OrientationCard: React.FC<OrientationCardProps> = ({ orientation, projectI
   const [open, setOpen] = useState(true);
   const [siteMapUrl, setSiteMapUrl] = useState<string | null>(null);
   const [siteMapMime, setSiteMapMime] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const qc = useQueryClient();
-  const { toast } = useTitanFeedback();
+  const [siteDocUrls, setSiteDocUrls] = useState<Record<number, string>>({});
+
+  const siteAttachments = orientation.site_security_attachments?.length
+    ? orientation.site_security_attachments
+    : orientation.site_map_attachment_id
+      ? [{ id: orientation.site_map_attachment_id, filename: orientation.site_map_filename ?? 'Site Map' }]
+      : [];
 
   useEffect(() => {
     if (!orientation.site_map_attachment_id) {
@@ -536,45 +539,15 @@ const OrientationCard: React.FC<OrientationCardProps> = ({ orientation, projectI
       .catch(() => {});
   }, [orientation.site_map_attachment_id]);
 
-  const saveMutation = useMutation({
-    mutationFn: (data: OrientationData) =>
-      preJobChecklistApi.updateSection(Number(projectId), 'orientation', data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['preJobChecklist', projectId] }),
-    onError: () => toast.error('Failed to save orientation changes.'),
-  });
-
-  const handleDelete = () => {
-    const updated: OrientationData = { ...orientation };
-    delete updated.site_map_attachment_id;
-    delete updated.site_map_filename;
-    saveMutation.mutate(updated);
-  };
-
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = '';
-    setUploading(true);
-    try {
-      const fd = new FormData();
-      fd.append('file', file);
-      const res = await api.post<{ id: number; original_name: string }>(
-        `/attachments/project/${projectId}`,
-        fd,
-        { headers: { 'Content-Type': 'multipart/form-data' } }
-      );
-      const updated: OrientationData = {
-        ...orientation,
-        site_map_attachment_id: res.data.id,
-        site_map_filename: res.data.original_name,
-      };
-      saveMutation.mutate(updated);
-    } catch {
-      toast.error('Failed to upload site map.');
-    } finally {
-      setUploading(false);
-    }
-  };
+  useEffect(() => {
+    const extras = (orientation.site_security_attachments ?? []).filter(a => a.id !== orientation.site_map_attachment_id);
+    if (!extras.length) return;
+    extras.forEach(att => {
+      api.get<{ url: string }>(`/attachments/id/${att.id}`)
+        .then(r => setSiteDocUrls(prev => ({ ...prev, [att.id]: r.data.url })))
+        .catch(() => {});
+    });
+  }, [orientation.site_security_attachments, orientation.site_map_attachment_id]);
 
   const navigate = useNavigate();
   const checkItem = (label: string, value: boolean | undefined) =>
@@ -658,45 +631,33 @@ const OrientationCard: React.FC<OrientationCardProps> = ({ orientation, projectI
             </div>
           )}
 
-          {/* Site Map */}
-          <div style={{ marginTop: '0.75rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <div className="pjc-fact-label">Site Map</div>
-              {orientation.site_map_attachment_id && (
-                <button
-                  onClick={handleDelete}
-                  disabled={saveMutation.isPending}
-                  title="Remove site map"
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '0 2px', color: '#ef4444', fontSize: '0.8rem', lineHeight: 1 }}
-                >
-                  ✕ Remove
-                </button>
-              )}
-              <input ref={fileInputRef} type="file" accept="image/*,.pdf" style={{ display: 'none' }} onChange={handleUpload} />
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploading || saveMutation.isPending}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '0 2px', color: '#6366f1', fontSize: '0.8rem', fontWeight: 600, lineHeight: 1 }}
-              >
-                {uploading ? 'Uploading…' : orientation.site_map_attachment_id ? 'Replace' : '+ Upload Site Map'}
-              </button>
+          {/* Site Documents */}
+          {siteAttachments.length > 0 && (
+            <div style={{ marginTop: '0.75rem' }}>
+              <div className="pjc-fact-label" style={{ marginBottom: 6 }}>Site Documents</div>
+              {siteAttachments.map(att => {
+                const url = att.id === orientation.site_map_attachment_id ? siteMapUrl : siteDocUrls[att.id];
+                const mime = att.id === orientation.site_map_attachment_id ? siteMapMime : null;
+                return (
+                  <div key={att.id} style={{ marginBottom: 6 }}>
+                    {url && mime?.startsWith('image/') ? (
+                      <a href={url} target="_blank" rel="noopener noreferrer">
+                        <img src={url} alt={att.filename}
+                          style={{ maxWidth: '100%', maxHeight: 300, border: '1px solid #e5e7eb', borderRadius: 6, display: 'block' }} />
+                      </a>
+                    ) : url ? (
+                      <a href={url} target="_blank" rel="noopener noreferrer"
+                        style={{ fontSize: '0.82rem', color: '#2563eb', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <span>⬇</span> {att.filename}
+                      </a>
+                    ) : (
+                      <div style={{ fontSize: '0.82rem', color: '#6b7280' }}>{att.filename}</div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-            {orientation.site_map_attachment_id && (
-              siteMapUrl && siteMapMime?.startsWith('image/') ? (
-                <a href={siteMapUrl} target="_blank" rel="noopener noreferrer">
-                  <img src={siteMapUrl} alt="Site Map"
-                    style={{ maxWidth: '100%', maxHeight: 400, border: '1px solid #e5e7eb', borderRadius: 6, display: 'block' }} />
-                </a>
-              ) : siteMapUrl ? (
-                <a href={siteMapUrl} target="_blank" rel="noopener noreferrer"
-                  style={{ fontSize: '0.82rem', color: '#2563eb', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <span>⬇</span> {orientation.site_map_filename ?? 'Download Site Map'}
-                </a>
-              ) : orientation.site_map_filename ? (
-                <div style={{ fontSize: '0.82rem', color: '#6b7280' }}>{orientation.site_map_filename}</div>
-              ) : null
-            )}
-          </div>
+          )}
         </div>
       )}
     </div>
@@ -786,6 +747,17 @@ const PreJobChecklistPage: React.FC = () => {
 
   // ── Local draft state ──
   const [projectInfoDraft, setProjectInfoDraft] = useState<PreJobChecklist['project_info'] | null>(null);
+  const [sowDocUrls, setSowDocUrls] = useState<Record<number, string>>({});
+
+  useEffect(() => {
+    const atts = checklist?.project_info?.sow_attachments ?? [];
+    if (!atts.length) return;
+    atts.forEach(att => {
+      api.get<{ url: string }>(`/attachments/id/${att.id}`)
+        .then(r => setSowDocUrls(prev => ({ ...prev, [att.id]: r.data.url })))
+        .catch(() => {});
+    });
+  }, [checklist?.project_info?.sow_attachments]);
   const [laborDraft, setLaborDraft] = useState<PreJobChecklist['labor'] | null>(null);
   const [materialDraft, setMaterialDraft] = useState<PreJobChecklist['material'] | null>(null);
   const [subcontractsDraft, setSubcontractsDraft] = useState<PreJobChecklist['subcontracts'] | null>(null);
@@ -1247,6 +1219,23 @@ const PreJobChecklistPage: React.FC = () => {
                   onChange={e => setProjectInfoDraft({ ...pi, bid_scope_notes: e.target.value })}
                   placeholder="Key scope inclusions/exclusions, bid assumptions..."
                 />
+                {(checklist?.project_info?.sow_attachments ?? []).length > 0 && (
+                  <div style={{ marginTop: 8 }}>
+                    <div className="pjc-field-label" style={{ marginBottom: 4 }}>Proposal / Scope Documents</div>
+                    {(checklist?.project_info?.sow_attachments ?? []).map(att => (
+                      <div key={att.id} style={{ marginBottom: 4 }}>
+                        {sowDocUrls[att.id] ? (
+                          <a href={sowDocUrls[att.id]} target="_blank" rel="noopener noreferrer"
+                            style={{ fontSize: '0.82rem', color: '#2563eb', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <span>⬇</span> {att.filename}
+                          </a>
+                        ) : (
+                          <div style={{ fontSize: '0.82rem', color: '#6b7280' }}>{att.filename}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               <div>
                 <label className="pjc-field-label">Special Conditions / Risks</label>

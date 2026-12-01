@@ -22,12 +22,18 @@ export interface OtherContact {
   email?: string;
 }
 
+export interface ChecklistAttachment {
+  id: number;
+  filename: string;
+}
+
 export interface ProjectInfoData {
   team_members?: TeamMember[];
   other_contacts?: OtherContact[];
   key_dates?: KeyDate[];
   special_conditions?: string;
   bid_scope_notes?: string;
+  sow_attachments?: ChecklistAttachment[];
 }
 
 export interface LaborTradeRow {
@@ -111,6 +117,7 @@ export interface OrientationData {
   parking_notes?: string;
   site_map_attachment_id?: number;
   site_map_filename?: string;
+  site_security_attachments?: ChecklistAttachment[];
 }
 
 export interface PreJobChecklist {

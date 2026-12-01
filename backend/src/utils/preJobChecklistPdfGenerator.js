@@ -601,12 +601,13 @@ ${keyDates.length > 0 ? `
 </div>` : ''}
 
 <!-- Bid Scope & Special Conditions -->
-${(pi.bid_scope_notes || pi.special_conditions) ? `
+${(pi.bid_scope_notes || pi.special_conditions || pi.sow_attachments?.length) ? `
 <div class="section">
   ${sectionHeader('Bid Scope & Conditions', '#1e3a5f')}
   <div class="section-body">
     ${pi.bid_scope_notes ? `<div class="field-label">Bid / Scope Notes</div><div class="notes-text" style="margin-bottom:8px">${esc(pi.bid_scope_notes)}</div>` : ''}
-    ${pi.special_conditions ? `<div class="field-label">Special Conditions / Risks</div><div class="notes-text">${esc(pi.special_conditions)}</div>` : ''}
+    ${pi.special_conditions ? `<div class="field-label">Special Conditions / Risks</div><div class="notes-text" style="margin-bottom:8px">${esc(pi.special_conditions)}</div>` : ''}
+    ${pi.sow_attachments?.length ? `<div class="field-label">Proposal / Scope Documents</div>${pi.sow_attachments.map(a => `<div class="field-value">📄 ${esc(a.filename)}</div>`).join('')}` : ''}
   </div>
 </div>` : ''}
 
@@ -631,7 +632,21 @@ ${(orientation.badge_required != null || orientation.orientation_required != nul
     </div>` : ''}
     ${orientation.directions ? `<div style="margin-top:8px"><div class="field-label">Directions / Site Access</div><div class="notes-text">${esc(orientation.directions)}</div></div>` : ''}
     ${orientation.parking_notes ? `<div style="margin-top:6px"><div class="field-label">Parking Notes</div><div class="notes-text">${esc(orientation.parking_notes)}</div></div>` : ''}
-    ${siteMapBase64 ? `<div style="margin-top:10px"><div class="field-label">Site Map</div><img src="data:${siteMapMimeType};base64,${siteMapBase64}" style="max-width:100%;max-height:480px;border:1px solid #e5e7eb;border-radius:4px;margin-top:4px;display:block" alt="Site Map"/></div>` : (orientation.site_map_filename ? `<div style="margin-top:6px"><div class="field-label">Site Map</div><div class="field-value">${esc(orientation.site_map_filename)}</div></div>` : '')}
+    ${(() => {
+      const allDocs = orientation.site_security_attachments?.length
+        ? orientation.site_security_attachments
+        : orientation.site_map_filename
+          ? [{ id: orientation.site_map_attachment_id, filename: orientation.site_map_filename }]
+          : [];
+      if (!allDocs.length) return '';
+      const firstIsEmbed = siteMapBase64 && allDocs[0]?.id === orientation.site_map_attachment_id;
+      const extraNames = firstIsEmbed ? allDocs.slice(1).map(d => esc(d.filename)) : allDocs.map(d => esc(d.filename));
+      return `<div style="margin-top:10px">
+        <div class="field-label">Site Documents</div>
+        ${firstIsEmbed ? `<img src="data:${siteMapMimeType};base64,${siteMapBase64}" style="max-width:100%;max-height:480px;border:1px solid #e5e7eb;border-radius:4px;margin-top:4px;display:block" alt="${esc(allDocs[0].filename)}"/>` : ''}
+        ${extraNames.map(n => `<div class="field-value" style="margin-top:4px">📄 ${n}</div>`).join('')}
+      </div>`;
+    })()}
   </div>
 </div>` : ''}
 

@@ -200,7 +200,7 @@ const PreJobWizard: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { toast } = useTitanFeedback();
+  const { toast, confirm } = useTitanFeedback();
   const qc = useQueryClient();
 
   const jumpToStep = parseInt(searchParams.get('step') ?? '', 10);
@@ -285,6 +285,9 @@ const PreJobWizard: React.FC = () => {
   const lockTooltip = `Controlled by ${schedulingMode === 'cost_type' ? 'Cost Type' : 'Phase'} scheduling — switch to Summary on the Schedule tab to edit here`;
   const [specialConditions, setSpecialConditions] = useState('');
   const [bidScopeNotes, setBidScopeNotes] = useState('');
+  const [sowAttachments, setSowAttachments] = useState<{ id: number; filename: string }[]>([]);
+  const sowInputRef = useRef<HTMLInputElement>(null);
+  const [sowUploading, setSowUploading] = useState(false);
   const [laborApproach, setLaborApproach] = useState('');
   const [laborTrades, setLaborTrades] = useState<LaborTradeRow[]>(DEFAULT_LABOR_TRADES());
   const [materialApproach, setMaterialApproach] = useState('');
@@ -310,9 +313,8 @@ const PreJobWizard: React.FC = () => {
   const [orientationContactEmail, setOrientationContactEmail] = useState('');
   const [directions, setDirections] = useState('');
   const [parkingNotes, setParkingNotes] = useState('');
-  const [siteMapUploading, setSiteMapUploading] = useState(false);
-  const [siteMapFilename, setSiteMapFilename] = useState('');
-  const [siteMapAttachmentId, setSiteMapAttachmentId] = useState<number | null>(null);
+  const [siteSecurityUploading, setSiteSecurityUploading] = useState(false);
+  const [siteSecurityAttachments, setSiteSecurityAttachments] = useState<{ id: number; filename: string }[]>([]);
   const siteMapInputRef = useRef<HTMLInputElement>(null);
   const checklistLoaded = useRef(false);
   const completedSeedRef = useRef(false);
@@ -328,6 +330,12 @@ const PreJobWizard: React.FC = () => {
   const [fieldTrade, setFieldTrade] = useState('');
   const [fieldNotes, setFieldNotes] = useState('');
   const fieldDropRef = useRef<HTMLDivElement>(null);
+
+  // ── Nomination edit state ─────────────────────────────────────────────────
+  const [editingNomId, setEditingNomId] = useState<number | null>(null);
+  const [editNomRole, setEditNomRole] = useState('');
+  const [editNomTrade, setEditNomTrade] = useState('');
+  const [editNomNotes, setEditNomNotes] = useState('');
 
   useEffect(() => {
     const h = (e: MouseEvent) => {
@@ -449,6 +457,7 @@ const PreJobWizard: React.FC = () => {
     const pi = checklist.project_info;
     if (pi.special_conditions) setSpecialConditions(pi.special_conditions);
     if (pi.bid_scope_notes) setBidScopeNotes(pi.bid_scope_notes);
+    if (pi.sow_attachments?.length) setSowAttachments(pi.sow_attachments);
     if (pi.other_contacts?.length) setContacts(pi.other_contacts);
     const lb = checklist.labor;
     if (lb.approach_notes) setLaborApproach(lb.approach_notes);
@@ -480,8 +489,11 @@ const PreJobWizard: React.FC = () => {
     if (or.contact_email) setOrientationContactEmail(or.contact_email);
     if (or.directions) setDirections(or.directions);
     if (or.parking_notes) setParkingNotes(or.parking_notes);
-    if (or.site_map_attachment_id) setSiteMapAttachmentId(or.site_map_attachment_id);
-    if (or.site_map_filename) setSiteMapFilename(or.site_map_filename);
+    if (or.site_security_attachments?.length) {
+      setSiteSecurityAttachments(or.site_security_attachments);
+    } else if (or.site_map_attachment_id) {
+      setSiteSecurityAttachments([{ id: or.site_map_attachment_id, filename: or.site_map_filename ?? 'Site Map' }]);
+    }
   }, [checklist]);
 
   // Supplement completedSteps from DB data once per mount — keeps wizard in sync with
@@ -501,9 +513,9 @@ const PreJobWizard: React.FC = () => {
     if (assignments.filter(a => (FIELD_ROLES as readonly string[]).includes(a.role ?? '')).length) dbComplete.add(3);
     if (or.badge_required || or.orientation_required || or.safety_training_required ||
         or.orientation_link || or.contact_name || or.directions || or.parking_notes ||
-        or.site_map_attachment_id) dbComplete.add(4);
+        or.site_map_attachment_id || or.site_security_attachments?.length) dbComplete.add(4);
     if (pi.special_conditions) dbComplete.add(5);
-    if (pi.bid_scope_notes) dbComplete.add(6);
+    if (pi.bid_scope_notes || pi.sow_attachments?.length) dbComplete.add(6);
     if ((project.start_date || project.end_date) && project.scheduling_mode) dbComplete.add(7); // Schedule
     if (checklist.labor.trades?.length || checklist.labor.approach_notes) dbComplete.add(8);
     if (checklist.material.items?.length || checklist.material.approach_notes) dbComplete.add(9);
@@ -661,6 +673,26 @@ const PreJobWizard: React.FC = () => {
     onError: (e: any) => toast.error(e?.response?.data?.error ?? 'Failed to submit nomination'),
   });
 
+  const patchNomMutation = useMutation({
+    mutationFn: ({ id, patch }: { id: number; patch: Partial<ProjectAssignment> }) =>
+      projectAssignmentsApi.patchAssignment(id, patch),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['project-assignments', projectId] });
+      setEditingNomId(null);
+      toast.success('Nomination updated');
+    },
+    onError: (e: any) => toast.error(e?.response?.data?.error ?? 'Failed to update nomination'),
+  });
+
+  const deleteNomMutation = useMutation({
+    mutationFn: (id: number) => projectAssignmentsApi.deleteAssignment(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['project-assignments', projectId] });
+      toast.success('Nomination removed');
+    },
+    onError: (e: any) => toast.error(e?.response?.data?.error ?? 'Failed to remove nomination'),
+  });
+
   // ── Schedule segment mutations (used by embedded CostTypeSchedule) ─────────
   const segmentUpdateMutation = useMutation({
     mutationFn: ({ key, data }: { key: string; data: { start_date: string | null; end_date: string | null; contour_type?: string } }) =>
@@ -703,8 +735,9 @@ const PreJobWizard: React.FC = () => {
           contact_email: orientationContactEmail || undefined,
           directions: directions || undefined,
           parking_notes: parkingNotes || undefined,
-          site_map_attachment_id: siteMapAttachmentId || undefined,
-          site_map_filename: siteMapFilename || undefined,
+          site_security_attachments: siteSecurityAttachments.length ? siteSecurityAttachments : undefined,
+          site_map_attachment_id: siteSecurityAttachments[0]?.id ?? undefined,
+          site_map_filename: siteSecurityAttachments[0]?.filename ?? undefined,
         });
         qc.invalidateQueries({ queryKey: ['preJobChecklist', projectId] });
         break;
@@ -713,7 +746,7 @@ const PreJobWizard: React.FC = () => {
         qc.invalidateQueries({ queryKey: ['preJobChecklist', projectId] });
         break;
       case 6:
-        await preJobChecklistApi.updateSection(pid, 'project_info', { ...(checklist?.project_info ?? {}), bid_scope_notes: bidScopeNotes });
+        await preJobChecklistApi.updateSection(pid, 'project_info', { ...(checklist?.project_info ?? {}), bid_scope_notes: bidScopeNotes, sow_attachments: sowAttachments.length ? sowAttachments : undefined });
         qc.invalidateQueries({ queryKey: ['preJobChecklist', projectId] });
         break;
       case 7: // Schedule — dates + mode
@@ -1529,16 +1562,80 @@ const PreJobWizard: React.FC = () => {
                   Submitted Nominations
                 </div>
                 {fieldNominations.map(a => (
-                  <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0.5rem 0.75rem', background: '#f8fafc', borderRadius: 6, marginBottom: 6, flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 600 }}>{[a.first_name, a.last_name].filter(Boolean).join(' ')}</span>
-                    <span style={{ color: '#64748b', fontSize: '0.8rem' }}>{a.role}{a.trade ? ` · ${a.trade}` : ''}</span>
-                    <span style={{
-                      marginLeft: 'auto', fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: 99,
-                      background: a.status === 'active' ? '#dcfce7' : a.status === 'declined' ? '#fee2e2' : '#fef9c3',
-                      color: a.status === 'active' ? '#166534' : a.status === 'declined' ? '#991b1b' : '#92400e',
-                    }}>
-                      {STATUS_LABEL[a.status ?? 'planned'] ?? a.status}
-                    </span>
+                  <div key={a.id} style={{ background: '#f8fafc', borderRadius: 6, marginBottom: 6, border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+                    {editingNomId === a.id ? (
+                      <div style={{ padding: '0.75rem' }}>
+                        <div style={{ fontWeight: 600, fontSize: '0.85rem', marginBottom: 8, color: '#374151' }}>
+                          {[a.first_name, a.last_name].filter(Boolean).join(' ')}
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                          <div style={{ flex: 1, minWidth: 130 }}>
+                            <label style={fieldLabel}>Role</label>
+                            <select style={fieldInput} value={editNomRole} onChange={e => setEditNomRole(e.target.value)}>
+                              <option value="">— select —</option>
+                              {FIELD_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+                            </select>
+                          </div>
+                          <div style={{ flex: 1, minWidth: 130 }}>
+                            <label style={fieldLabel}>Trade</label>
+                            <select style={fieldInput} value={editNomTrade} onChange={e => setEditNomTrade(e.target.value)}>
+                              <option value="">— none —</option>
+                              {([...ASSIGNMENT_TRADES] as string[]).map(t => <option key={t} value={t}>{t}</option>)}
+                            </select>
+                          </div>
+                        </div>
+                        <div style={{ marginBottom: 8 }}>
+                          <label style={fieldLabel}>Notes</label>
+                          <input type="text" style={fieldInput} value={editNomNotes} onChange={e => setEditNomNotes(e.target.value)} placeholder="Start date, phase, special skills…" />
+                        </div>
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <button
+                            disabled={!editNomRole || patchNomMutation.isPending}
+                            onClick={() => patchNomMutation.mutate({ id: a.id!, patch: { role: editNomRole, trade: editNomTrade || undefined, notes: editNomNotes || undefined } })}
+                            style={{ padding: '0.4rem 1rem', background: 'linear-gradient(135deg, #002356 0%, #004080 100%)', color: 'white', border: 'none', borderRadius: '0.375rem', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', opacity: editNomRole ? 1 : 0.45 }}
+                          >
+                            {patchNomMutation.isPending ? 'Saving…' : 'Save'}
+                          </button>
+                          <button
+                            onClick={() => setEditingNomId(null)}
+                            style={{ padding: '0.4rem 0.75rem', background: 'white', color: '#64748b', border: '1px solid #e2e8f0', borderRadius: '0.375rem', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer' }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0.5rem 0.75rem', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 600 }}>{[a.first_name, a.last_name].filter(Boolean).join(' ')}</span>
+                        <span style={{ color: '#64748b', fontSize: '0.8rem' }}>{a.role}{a.trade ? ` · ${a.trade}` : ''}</span>
+                        {a.notes && <span style={{ color: '#94a3b8', fontSize: '0.75rem', fontStyle: 'italic' }}>{a.notes}</span>}
+                        <span style={{
+                          fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: 99,
+                          background: a.status === 'active' ? '#dcfce7' : a.status === 'declined' ? '#fee2e2' : '#fef9c3',
+                          color: a.status === 'active' ? '#166534' : a.status === 'declined' ? '#991b1b' : '#92400e',
+                        }}>
+                          {STATUS_LABEL[a.status ?? 'planned'] ?? a.status}
+                        </span>
+                        <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
+                          <button
+                            onClick={() => { setEditingNomId(a.id!); setEditNomRole(a.role ?? ''); setEditNomTrade(a.trade ?? ''); setEditNomNotes(a.notes ?? ''); }}
+                            style={{ padding: '2px 8px', background: 'none', border: '1px solid #e2e8f0', borderRadius: 4, color: '#475569', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 600 }}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            disabled={deleteNomMutation.isPending}
+                            onClick={async () => {
+                              const ok = await confirm({ message: `Remove nomination for ${[a.first_name, a.last_name].filter(Boolean).join(' ')}?`, confirmText: 'Remove', title: 'Remove Nomination' });
+                              if (ok) deleteNomMutation.mutate(a.id!);
+                            }}
+                            style={{ padding: '2px 8px', background: 'none', border: '1px solid #fca5a5', borderRadius: 4, color: '#ef4444', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 600 }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1680,43 +1777,48 @@ const PreJobWizard: React.FC = () => {
               <input type="text" style={fieldInput} placeholder="Crew parking location, permit required, laydown yard…" value={parkingNotes} onChange={e => setParkingNotes(e.target.value)} />
             </div>
 
-            {/* Site Map Upload */}
+            {/* Site Security Documents (multiple) */}
             <div>
               <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 }}>
-                Site Map
+                Site Documents
               </div>
               <input ref={siteMapInputRef} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx" style={{ display: 'none' }} onChange={async e => {
                 const file = e.target.files?.[0];
                 if (!file) return;
-                setSiteMapUploading(true);
+                setSiteSecurityUploading(true);
                 try {
                   const form = new FormData();
                   form.append('file', file);
                   const { data } = await api.post(`/attachments/project/${projectId}`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
-                  setSiteMapAttachmentId(data.id);
-                  setSiteMapFilename(data.original_name ?? file.name);
+                  setSiteSecurityAttachments(prev => [...prev, { id: data.id, filename: data.original_name ?? file.name }]);
                 } catch {
-                  toast.error('Failed to upload site map — try again.');
+                  toast.error('Failed to upload document — try again.');
                 } finally {
-                  setSiteMapUploading(false);
+                  setSiteSecurityUploading(false);
                   if (siteMapInputRef.current) siteMapInputRef.current.value = '';
                 }
               }} />
-              {siteMapFilename ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0.6rem 1rem', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8 }}>
-                  <span style={{ fontSize: '1.1rem' }}>🗺</span>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#166534' }}>{siteMapFilename}</span>
-                  <button onClick={() => { setSiteMapAttachmentId(null); setSiteMapFilename(''); }} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '1rem' }}>✕</button>
+              {siteSecurityAttachments.length > 0 && (
+                <div style={{ marginBottom: 8 }}>
+                  {siteSecurityAttachments.map((att, i) => (
+                    <div key={att.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0.5rem 0.75rem', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 6, marginBottom: 4 }}>
+                      <span style={{ fontSize: '0.95rem' }}>📄</span>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#166534', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{att.filename}</span>
+                      <button
+                        onClick={() => setSiteSecurityAttachments(prev => prev.filter((_, idx) => idx !== i))}
+                        style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '1rem', flexShrink: 0 }}
+                      >✕</button>
+                    </div>
+                  ))}
                 </div>
-              ) : (
-                <button
-                  onClick={() => siteMapInputRef.current?.click()}
-                  disabled={siteMapUploading}
-                  style={{ padding: '0.6rem 1.25rem', background: 'white', border: '2px dashed #cbd5e1', borderRadius: 8, color: '#475569', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
-                >
-                  {siteMapUploading ? 'Uploading…' : '+ Upload Site Map'}
-                </button>
               )}
+              <button
+                onClick={() => siteMapInputRef.current?.click()}
+                disabled={siteSecurityUploading}
+                style={{ padding: '0.6rem 1.25rem', background: 'white', border: '2px dashed #cbd5e1', borderRadius: 8, color: '#475569', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
+              >
+                {siteSecurityUploading ? 'Uploading…' : '+ Add Document'}
+              </button>
             </div>
           </div>
         );
@@ -1755,6 +1857,50 @@ const PreJobWizard: React.FC = () => {
               value={bidScopeNotes}
               onChange={e => setBidScopeNotes(e.target.value)}
             />
+
+            {/* Proposal / SOW document uploads */}
+            <div style={{ marginTop: '1.25rem' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 }}>
+                Proposal / Scope Documents
+              </div>
+              <input ref={sowInputRef} type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" style={{ display: 'none' }} onChange={async e => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setSowUploading(true);
+                try {
+                  const form = new FormData();
+                  form.append('file', file);
+                  const { data } = await api.post(`/attachments/project/${projectId}`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+                  setSowAttachments(prev => [...prev, { id: data.id, filename: data.original_name ?? file.name }]);
+                } catch {
+                  toast.error('Failed to upload document — try again.');
+                } finally {
+                  setSowUploading(false);
+                  if (sowInputRef.current) sowInputRef.current.value = '';
+                }
+              }} />
+              {sowAttachments.length > 0 && (
+                <div style={{ marginBottom: 8 }}>
+                  {sowAttachments.map((att, i) => (
+                    <div key={att.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0.5rem 0.75rem', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 6, marginBottom: 4 }}>
+                      <span style={{ fontSize: '0.95rem' }}>📄</span>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1d4ed8', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{att.filename}</span>
+                      <button
+                        onClick={() => setSowAttachments(prev => prev.filter((_, idx) => idx !== i))}
+                        style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '1rem', flexShrink: 0 }}
+                      >✕</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <button
+                onClick={() => sowInputRef.current?.click()}
+                disabled={sowUploading}
+                style={{ padding: '0.6rem 1.25rem', background: 'white', border: '2px dashed #cbd5e1', borderRadius: 8, color: '#475569', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
+              >
+                {sowUploading ? 'Uploading…' : '+ Add Document'}
+              </button>
+            </div>
           </div>
         );
 
@@ -1966,7 +2112,7 @@ const PreJobWizard: React.FC = () => {
                 safetyTrainingRequired ? 'Safety training required' : null,
                 orientationContactName ? `Contact: ${orientationContactName}` : null,
                 orientationLink ? 'Link on file' : null,
-                siteMapFilename ? `Site map: ${siteMapFilename}` : null,
+                siteSecurityAttachments.length ? `${siteSecurityAttachments.length} site doc${siteSecurityAttachments.length > 1 ? 's' : ''}` : null,
               ].filter(Boolean).join(' · ') || '—'} />
               <SummaryRow label="Site Conditions" value={specialConditions || '—'} multiline />
               <SummaryRow label="Scope & Bid Notes" value={bidScopeNotes || '—'} multiline />
