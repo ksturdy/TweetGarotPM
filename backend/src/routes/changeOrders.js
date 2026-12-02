@@ -123,38 +123,63 @@ router.put('/:id/wizard-step', verifyCOOwnership, async (req, res, next) => {
   }
 });
 
-// Submit change order for approval
+// Update status (handles all transitions)
+router.patch('/:id/status', verifyCOOwnership, async (req, res, next) => {
+  try {
+    const { status, rejectionReason } = req.body;
+    const allowed = ['draft', 'submitted', 'approved', 'revise_resubmit', 'rejected'];
+    if (!allowed.includes(status)) {
+      return res.status(400).json({ error: 'Invalid status' });
+    }
+    if (['approved', 'rejected', 'revise_resubmit'].includes(status)) {
+      if (!['admin', 'manager'].includes(req.user.role)) {
+        return res.status(403).json({ error: 'Insufficient permissions' });
+      }
+    }
+    let changeOrder;
+    if (status === 'approved') {
+      changeOrder = await ChangeOrder.approve(req.params.id, { approvedBy: req.user.id });
+    } else if (status === 'rejected') {
+      changeOrder = await ChangeOrder.reject(req.params.id, { rejectionReason: rejectionReason || '' });
+    } else {
+      changeOrder = await ChangeOrder.update(req.params.id, { status });
+    }
+    res.json(changeOrder);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Delete change order
+router.delete('/:id', verifyCOOwnership, async (req, res, next) => {
+  try {
+    await ChangeOrder.deleteById(req.params.id);
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Legacy routes kept for backward compat
 router.post('/:id/submit', verifyCOOwnership, async (req, res, next) => {
   try {
-    const changeOrder = await ChangeOrder.update(req.params.id, { status: 'pending' });
+    const changeOrder = await ChangeOrder.update(req.params.id, { status: 'submitted' });
     res.json(changeOrder);
-  } catch (error) {
-    next(error);
-  }
+  } catch (error) { next(error); }
 });
 
-// Approve change order
 router.post('/:id/approve', verifyCOOwnership, authorize('admin', 'manager'), async (req, res, next) => {
   try {
-    const changeOrder = await ChangeOrder.approve(req.params.id, {
-      approvedBy: req.user.id,
-    });
+    const changeOrder = await ChangeOrder.approve(req.params.id, { approvedBy: req.user.id });
     res.json(changeOrder);
-  } catch (error) {
-    next(error);
-  }
+  } catch (error) { next(error); }
 });
 
-// Reject change order
 router.post('/:id/reject', verifyCOOwnership, authorize('admin', 'manager'), async (req, res, next) => {
   try {
-    const changeOrder = await ChangeOrder.reject(req.params.id, {
-      rejectionReason: req.body.rejectionReason,
-    });
+    const changeOrder = await ChangeOrder.reject(req.params.id, { rejectionReason: req.body.rejectionReason });
     res.json(changeOrder);
-  } catch (error) {
-    next(error);
-  }
+  } catch (error) { next(error); }
 });
 
 module.exports = router;

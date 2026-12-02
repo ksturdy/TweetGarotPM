@@ -188,6 +188,10 @@ const ChangeOrder = {
     return result.rows[0];
   },
 
+  async deleteById(id) {
+    await db.query('DELETE FROM change_orders WHERE id = $1', [id]);
+  },
+
   async getNextNumber(projectId) {
     const result = await db.query(
       'SELECT COALESCE(MAX(number), 0) + 1 as next_number FROM change_orders WHERE project_id = $1',

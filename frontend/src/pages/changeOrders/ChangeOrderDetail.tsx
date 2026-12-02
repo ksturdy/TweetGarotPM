@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { changeOrdersApi } from '../../services/changeOrders';
@@ -20,11 +20,30 @@ const FACTOR_LABELS: Record<string, string> = {
   weather: 'Weather', suspended: 'Suspended / Stop-Start Work',
 };
 
+const STATUS_LABELS: Record<string, string> = {
+  draft: 'Draft',
+  submitted: 'Submitted for Approval',
+  pending: 'Submitted for Approval',
+  approved: 'Approved',
+  revise_resubmit: 'Revise & Resubmit',
+  rejected: 'Rejected',
+};
+
+const STATUS_COLORS: Record<string, React.CSSProperties> = {
+  draft:            { background: '#eff6ff', color: '#1d4ed8', border: '1px solid #93c5fd' },
+  submitted:        { background: '#fffbeb', color: '#92400e', border: '1px solid #fcd34d' },
+  pending:          { background: '#fffbeb', color: '#92400e', border: '1px solid #fcd34d' },
+  approved:         { background: '#f0fdf4', color: '#15803d', border: '1px solid #86efac' },
+  revise_resubmit:  { background: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa' },
+  rejected:         { background: '#fef2f2', color: '#dc2626', border: '1px solid #fca5a5' },
+};
+
 const fmt = (n: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
 
 const ChangeOrderDetail: React.FC = () => {
   const { projectId, id } = useParams<{ projectId: string; id: string }>();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const { confirm } = useTitanFeedback();
@@ -45,53 +64,44 @@ const ChangeOrderDetail: React.FC = () => {
     queryFn: () => changeOrdersApi.getById(Number(id)).then(res => res.data),
   });
 
-  const submitMutation = useMutation({
-    mutationFn: () => changeOrdersApi.submit(Number(id)),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['changeOrder', id] });
-      queryClient.invalidateQueries({ queryKey: ['changeOrders', projectId] });
-    },
-  });
-
-  const approveMutation = useMutation({
-    mutationFn: () => changeOrdersApi.approve(Number(id)),
+  const statusMutation = useMutation({
+    mutationFn: ({ status, rejectionReason }: { status: string; rejectionReason?: string }) =>
+      changeOrdersApi.setStatus(Number(id), status, rejectionReason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['changeOrder', id] });
       queryClient.invalidateQueries({ queryKey: ['changeOrders', projectId] });
       queryClient.invalidateQueries({ queryKey: ['changeOrderTotals', projectId] });
-    },
-  });
-
-  const rejectMutation = useMutation({
-    mutationFn: (reason: string) => changeOrdersApi.reject(Number(id), reason),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['changeOrder', id] });
-      queryClient.invalidateQueries({ queryKey: ['changeOrders', projectId] });
       setShowRejectModal(false);
       setRejectionReason('');
     },
   });
 
-  const handleSubmitForApproval = async () => {
-    const ok = await confirm('Submit this change order for approval?');
-    if (ok) submitMutation.mutate();
-  };
+  const deleteMutation = useMutation({
+    mutationFn: () => changeOrdersApi.delete(Number(id)),
+    onSuccess: () => navigate(`/projects/${projectId}/change-orders`),
+  });
 
-  const handleApprove = async () => {
-    const ok = await confirm(`Approve this change order for ${fmt(changeOrder?.amount || 0)}?`);
-    if (ok) approveMutation.mutate();
+  const handleStatusChange = async (newStatus: string) => {
+    if (!changeOrder || newStatus === changeOrder.status) return;
+    if (newStatus === 'rejected') {
+      setShowRejectModal(true);
+      return;
+    }
+    const ok = await confirm(`Change status to "${STATUS_LABELS[newStatus] || newStatus}"?`);
+    if (ok) statusMutation.mutate({ status: newStatus });
   };
 
   const handleReject = () => {
     if (rejectionReason.trim().length < 10) return;
-    rejectMutation.mutate(rejectionReason.trim());
+    statusMutation.mutate({ status: 'rejected', rejectionReason: rejectionReason.trim() });
   };
 
-  const getStatusBadge = (status: string) => {
-    const classes: Record<string, string> = {
-      draft: 'badge-info', pending: 'badge-warning', approved: 'badge-success', rejected: 'badge-danger',
-    };
-    return `badge ${classes[status] || 'badge-info'}`;
+  const handleDelete = async () => {
+    if (!changeOrder) return;
+    const ok = await confirm(
+      `Permanently delete Change Order #${changeOrder.number} "${changeOrder.title}"? This cannot be undone.`
+    );
+    if (ok) deleteMutation.mutate();
   };
 
   if (isLoading) return <div className="loading">Loading...</div>;
@@ -106,6 +116,8 @@ const ChangeOrderDetail: React.FC = () => {
     (changeOrder.equipment_lines?.length > 0) ||
     (changeOrder.productivity_factors?.length > 0)
   );
+  const isEditable = changeOrder.status === 'draft' || changeOrder.status === 'revise_resubmit';
+  const statusColor = STATUS_COLORS[changeOrder.status] || STATUS_COLORS.draft;
 
   return (
     <div>
@@ -120,46 +132,51 @@ const ChangeOrderDetail: React.FC = () => {
           </div>
         </div>
         <div className="sales-header-actions">
-          {/* Export buttons */}
-          <button className="btn btn-secondary" onClick={() => exportChangeOrderPdf(changeOrder)} title="Export PDF">
-            PDF
-          </button>
-          <button className="btn btn-secondary" onClick={() => exportChangeOrderExcel(changeOrder)} title="Export Excel">
-            Excel
-          </button>
-          <button className="btn btn-secondary" onClick={() => exportChangeOrderWord(changeOrder)} title="Export Word">
-            Word
-          </button>
+          <button className="btn btn-secondary" onClick={() => exportChangeOrderPdf(changeOrder)} title="Export PDF">PDF</button>
+          <button className="btn btn-secondary" onClick={() => exportChangeOrderExcel(changeOrder)} title="Export Excel">Excel</button>
+          <button className="btn btn-secondary" onClick={() => exportChangeOrderWord(changeOrder)} title="Export Word">Word</button>
 
-          {changeOrder.status === 'draft' && (
-            <>
-              <Link to={`/projects/${projectId}/change-orders/${id}/edit`} className="btn btn-secondary" style={{ textDecoration: 'none' }}>
-                Edit
-              </Link>
-              <button className="btn btn-primary" onClick={handleSubmitForApproval} disabled={submitMutation.isPending}>
-                {submitMutation.isPending ? 'Submitting...' : 'Submit for Approval'}
-              </button>
-            </>
+          {/* Inline status selector */}
+          <select
+            value={changeOrder.status}
+            onChange={e => handleStatusChange(e.target.value)}
+            disabled={statusMutation.isPending}
+            style={{
+              ...statusColor,
+              borderRadius: 20,
+              padding: '0.3rem 0.85rem',
+              fontWeight: 600,
+              fontSize: '0.85rem',
+              cursor: 'pointer',
+              outline: 'none',
+            }}
+          >
+            <option value="draft">Draft</option>
+            <option value="submitted">Submitted for Approval</option>
+            {canApprove && <option value="approved">Approved</option>}
+            {canApprove && <option value="revise_resubmit">Revise &amp; Resubmit</option>}
+            {canApprove && <option value="rejected">Rejected</option>}
+            {changeOrder.status === 'pending' && <option value="pending">Submitted for Approval</option>}
+          </select>
+
+          {isEditable && (
+            <Link to={`/projects/${projectId}/change-orders/${id}/edit`} className="btn btn-secondary" style={{ textDecoration: 'none' }}>
+              Edit
+            </Link>
           )}
-          {changeOrder.status === 'pending' && canApprove && (
-            <>
-              <button className="btn btn-success" onClick={handleApprove} disabled={approveMutation.isPending}>
-                {approveMutation.isPending ? 'Approving...' : 'Approve'}
-              </button>
-              <button className="btn btn-danger" onClick={() => setShowRejectModal(true)}>
-                Reject
-              </button>
-            </>
-          )}
+
+          <button className="btn btn-danger" onClick={handleDelete} disabled={deleteMutation.isPending}>
+            {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
+          </button>
         </div>
       </div>
 
       {/* Main card */}
       <div className="card">
-        {/* Status */}
+        {/* Status + cause */}
         <div style={{ marginBottom: '1.5rem' }}>
-          <span className={getStatusBadge(changeOrder.status)}>
-            {changeOrder.status.charAt(0).toUpperCase() + changeOrder.status.slice(1)}
+          <span style={{ ...statusColor, borderRadius: 20, padding: '0.25rem 0.75rem', fontSize: '0.8rem', fontWeight: 700 }}>
+            {STATUS_LABELS[changeOrder.status] || changeOrder.status}
           </span>
           {changeOrder.change_cause && (
             <span style={{ marginLeft: '0.5rem', fontSize: '0.8rem', background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 20, padding: '0.2rem 0.6rem', color: '#0369a1' }}>
@@ -250,7 +267,7 @@ const ChangeOrderDetail: React.FC = () => {
         </div>
       </div>
 
-      {/* Cost Breakdown — only shown when wizard data exists */}
+      {/* Cost Breakdown */}
       {hasWizardData && (
         <div className="card" style={{ marginTop: '1.5rem' }}>
           <button
@@ -268,7 +285,6 @@ const ChangeOrderDetail: React.FC = () => {
 
           {showCostBreakdown && (
             <div style={{ marginTop: '1.25rem' }}>
-              {/* Productivity factors summary chips */}
               {(changeOrder.productivity_factors || []).length > 0 && (
                 <div style={{ marginBottom: '1.5rem' }}>
                   <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: 8 }}>
@@ -321,10 +337,10 @@ const ChangeOrderDetail: React.FC = () => {
               </button>
               <button
                 className="btn btn-danger"
-                disabled={rejectionReason.trim().length < 10 || rejectMutation.isPending}
+                disabled={rejectionReason.trim().length < 10 || statusMutation.isPending}
                 onClick={handleReject}
               >
-                {rejectMutation.isPending ? 'Rejecting...' : 'Reject Change Order'}
+                {statusMutation.isPending ? 'Rejecting...' : 'Reject Change Order'}
               </button>
             </div>
           </div>

@@ -93,6 +93,11 @@ export const changeOrdersApi = {
   saveWizardStep: (id: number, data: Partial<ChangeOrder>) =>
     api.put<ChangeOrder>(`/change-orders/${id}/wizard-step`, data),
 
+  setStatus: (id: number, status: string, rejectionReason?: string) =>
+    api.patch<ChangeOrder>(`/change-orders/${id}/status`, { status, rejectionReason }),
+
+  delete: (id: number) => api.delete(`/change-orders/${id}`),
+
   submit: (id: number) => api.post<ChangeOrder>(`/change-orders/${id}/submit`),
 
   approve: (id: number) => api.post<ChangeOrder>(`/change-orders/${id}/approve`),
