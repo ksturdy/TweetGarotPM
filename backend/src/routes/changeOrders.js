@@ -7,7 +7,6 @@ const { tenantContext } = require('../middleware/tenant');
 
 const router = express.Router();
 
-// Apply authentication and tenant context to all routes
 router.use(authenticate);
 router.use(tenantContext);
 
@@ -19,10 +18,9 @@ const validate = (req, res, next) => {
   next();
 };
 
-// Middleware to verify project belongs to tenant
 const verifyProjectOwnership = async (req, res, next) => {
   try {
-    const projectId = req.params.projectId || req.body.projectId;
+    const projectId = req.params.projectId || req.body.project_id || req.body.projectId;
     if (!projectId) {
       return res.status(400).json({ error: 'Project ID is required' });
     }
@@ -31,6 +29,19 @@ const verifyProjectOwnership = async (req, res, next) => {
       return res.status(404).json({ error: 'Project not found' });
     }
     req.project = project;
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+const verifyCOOwnership = async (req, res, next) => {
+  try {
+    const co = await ChangeOrder.findById(req.params.id);
+    if (!co) return res.status(404).json({ error: 'Change order not found' });
+    const project = await Project.findByIdAndTenant(co.project_id, req.tenantId);
+    if (!project) return res.status(404).json({ error: 'Change order not found' });
+    req.changeOrder = co;
     next();
   } catch (error) {
     next(error);
@@ -59,18 +70,9 @@ router.get('/project/:projectId/totals', verifyProjectOwnership, async (req, res
 });
 
 // Get single change order
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', verifyCOOwnership, async (req, res, next) => {
   try {
-    const changeOrder = await ChangeOrder.findById(req.params.id);
-    if (!changeOrder) {
-      return res.status(404).json({ error: 'Change order not found' });
-    }
-    // Verify the change order's project belongs to tenant
-    const project = await Project.findByIdAndTenant(changeOrder.project_id, req.tenantId);
-    if (!project) {
-      return res.status(404).json({ error: 'Change order not found' });
-    }
-    res.json(changeOrder);
+    res.json(req.changeOrder);
   } catch (error) {
     next(error);
   }
@@ -80,7 +82,7 @@ router.get('/:id', async (req, res, next) => {
 router.post(
   '/',
   [
-    body('projectId').isInt(),
+    body('project_id').isInt(),
     body('title').trim().notEmpty(),
     body('description').trim().notEmpty(),
   ],
@@ -88,7 +90,7 @@ router.post(
   verifyProjectOwnership,
   async (req, res, next) => {
     try {
-      const number = await ChangeOrder.getNextNumber(req.body.projectId);
+      const number = await ChangeOrder.getNextNumber(req.body.project_id);
       const changeOrder = await ChangeOrder.create({
         ...req.body,
         number,
@@ -101,20 +103,9 @@ router.post(
   }
 );
 
-// Update change order
-router.put('/:id', async (req, res, next) => {
+// Update change order (full)
+router.put('/:id', verifyCOOwnership, async (req, res, next) => {
   try {
-    // First get the change order to verify ownership
-    const existingCO = await ChangeOrder.findById(req.params.id);
-    if (!existingCO) {
-      return res.status(404).json({ error: 'Change order not found' });
-    }
-    // Verify the change order's project belongs to tenant
-    const project = await Project.findByIdAndTenant(existingCO.project_id, req.tenantId);
-    if (!project) {
-      return res.status(404).json({ error: 'Change order not found' });
-    }
-
     const changeOrder = await ChangeOrder.update(req.params.id, req.body);
     res.json(changeOrder);
   } catch (error) {
@@ -122,20 +113,19 @@ router.put('/:id', async (req, res, next) => {
   }
 });
 
-// Submit change order for approval
-router.post('/:id/submit', async (req, res, next) => {
+// Save wizard step — recalculates totals
+router.put('/:id/wizard-step', verifyCOOwnership, async (req, res, next) => {
   try {
-    // First get the change order to verify ownership
-    const existingCO = await ChangeOrder.findById(req.params.id);
-    if (!existingCO) {
-      return res.status(404).json({ error: 'Change order not found' });
-    }
-    // Verify the change order's project belongs to tenant
-    const project = await Project.findByIdAndTenant(existingCO.project_id, req.tenantId);
-    if (!project) {
-      return res.status(404).json({ error: 'Change order not found' });
-    }
+    const changeOrder = await ChangeOrder.saveWizardStep(req.params.id, req.body);
+    res.json(changeOrder);
+  } catch (error) {
+    next(error);
+  }
+});
 
+// Submit change order for approval
+router.post('/:id/submit', verifyCOOwnership, async (req, res, next) => {
+  try {
     const changeOrder = await ChangeOrder.update(req.params.id, { status: 'pending' });
     res.json(changeOrder);
   } catch (error) {
@@ -144,19 +134,8 @@ router.post('/:id/submit', async (req, res, next) => {
 });
 
 // Approve change order
-router.post('/:id/approve', authorize('admin', 'manager'), async (req, res, next) => {
+router.post('/:id/approve', verifyCOOwnership, authorize('admin', 'manager'), async (req, res, next) => {
   try {
-    // First get the change order to verify ownership
-    const existingCO = await ChangeOrder.findById(req.params.id);
-    if (!existingCO) {
-      return res.status(404).json({ error: 'Change order not found' });
-    }
-    // Verify the change order's project belongs to tenant
-    const project = await Project.findByIdAndTenant(existingCO.project_id, req.tenantId);
-    if (!project) {
-      return res.status(404).json({ error: 'Change order not found' });
-    }
-
     const changeOrder = await ChangeOrder.approve(req.params.id, {
       approvedBy: req.user.id,
     });
@@ -167,19 +146,8 @@ router.post('/:id/approve', authorize('admin', 'manager'), async (req, res, next
 });
 
 // Reject change order
-router.post('/:id/reject', authorize('admin', 'manager'), async (req, res, next) => {
+router.post('/:id/reject', verifyCOOwnership, authorize('admin', 'manager'), async (req, res, next) => {
   try {
-    // First get the change order to verify ownership
-    const existingCO = await ChangeOrder.findById(req.params.id);
-    if (!existingCO) {
-      return res.status(404).json({ error: 'Change order not found' });
-    }
-    // Verify the change order's project belongs to tenant
-    const project = await Project.findByIdAndTenant(existingCO.project_id, req.tenantId);
-    if (!project) {
-      return res.status(404).json({ error: 'Change order not found' });
-    }
-
     const changeOrder = await ChangeOrder.reject(req.params.id, {
       rejectionReason: req.body.rejectionReason,
     });

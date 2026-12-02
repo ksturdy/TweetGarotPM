@@ -34,7 +34,8 @@ import { CSS } from '@dnd-kit/utilities';
 import { ViewScope, DashboardColumn, DashboardLayout, WidgetLayoutItem } from '../components/dashboard/types';
 import { getWidget } from '../components/dashboard/widgetRegistry';
 import { getGreeting } from '../components/dashboard/utils';
-import { useDashboardLayout } from '../hooks/useDashboardLayout';
+import { useDashboardLayout, isExecutiveRole } from '../hooks/useDashboardLayout';
+import { executiveDefaultLayout } from '../components/dashboard/defaultLayout';
 import CustomizeDashboardDrawer from '../components/dashboard/CustomizeDashboardDrawer';
 import './Dashboard.css';
 import '../styles/SalesPipeline.css';
@@ -142,7 +143,9 @@ const Dashboard: React.FC = () => {
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [liveLayout, setLiveLayout] = useState<DashboardLayout | null>(null);
-  const { layout, defaultViewScope, isLoading: layoutLoading, save, reset, isSaving } = useDashboardLayout();
+  const [executivePopupVisible, setExecutivePopupVisible] = useState(false);
+  const executiveSaveTriggered = useRef(false);
+  const { layout, defaultViewScope, isLoading: layoutLoading, showExecutiveNotification, save, reset, isSaving } = useDashboardLayout(user?.role);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
@@ -157,11 +160,18 @@ const Dashboard: React.FC = () => {
     if (scopeInitialized || layoutLoading) return;
     if (defaultViewScope) {
       setViewScope(defaultViewScope);
-    } else if (user?.role === 'executive' || user?.role === 'director') {
+    } else if (isExecutiveRole(user?.role)) {
       setViewScope('company');
     }
     setScopeInitialized(true);
   }, [defaultViewScope, scopeInitialized, layoutLoading, user?.role]);
+
+  useEffect(() => {
+    if (!showExecutiveNotification || executiveSaveTriggered.current) return;
+    executiveSaveTriggered.current = true;
+    save({ layout: executiveDefaultLayout, defaultViewScope: 'company', executiveLayoutNotified: true });
+    setExecutivePopupVisible(true);
+  }, [showExecutiveNotification, save]);
 
   const { data: currentEmployeeResponse } = useQuery({
     queryKey: ['current-employee', user?.id],
@@ -429,6 +439,27 @@ const Dashboard: React.FC = () => {
         onReset={() => reset()}
         isSaving={isSaving}
       />
+
+      {executivePopupVisible && (
+        <div className="exec-layout-popup">
+          <div className="exec-layout-popup-header">
+            <div className="exec-layout-popup-title">
+              <BusinessIcon style={{ fontSize: 18, color: '#F37B03' }} />
+              <span>Dashboard Updated</span>
+            </div>
+            <button className="exec-layout-popup-close" onClick={() => setExecutivePopupVisible(false)} aria-label="Dismiss">
+              <CloseIcon style={{ fontSize: 16 }} />
+            </button>
+          </div>
+          <div className="exec-layout-popup-body">
+            <p>Your default dashboard view has been updated to the <strong>Executive layout</strong> — showing company-wide performance metrics, GM trends, cash flow, and backlog at a glance.</p>
+            <p>You can still add, remove, or rearrange widgets anytime using the <strong>Customize</strong> button above.</p>
+          </div>
+          <div className="exec-layout-popup-footer">
+            <button className="exec-layout-popup-btn" onClick={() => setExecutivePopupVisible(false)}>Got it</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -68,7 +68,7 @@ const ChangeOrderList: React.FC = () => {
             <Link to={`/projects/${projectId}`} style={{ color: '#6b7280', textDecoration: 'none', fontSize: '0.875rem', display: 'block', marginBottom: '0.5rem' }}>
               &larr; Back to Project
             </Link>
-            <h1>📝 Change Orders</h1>
+            <h1>📝 Change Orders <span style={{ fontSize: '0.6rem', fontWeight: 700, background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', borderRadius: 20, padding: '0.15rem 0.5rem', verticalAlign: 'middle', letterSpacing: '0.05em' }}>BETA</span></h1>
             <div className="sales-subtitle">{project?.name || 'Project'} - Change Orders</div>
           </div>
         </div>

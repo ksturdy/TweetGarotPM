@@ -15,14 +15,14 @@ router.get('/', authenticate, async (req, res) => {
 
 router.put('/', authenticate, async (req, res) => {
   try {
-    const { layout, defaultViewScope } = req.body;
+    const { layout, defaultViewScope, executiveLayoutNotified } = req.body;
     if (!Array.isArray(layout)) {
       return res.status(400).json({ error: 'layout must be an array' });
     }
     if (defaultViewScope != null && !['my', 'team', 'company'].includes(defaultViewScope)) {
       return res.status(400).json({ error: 'defaultViewScope must be one of: my, team, company' });
     }
-    const saved = await DashboardLayout.upsert(req.user.id, layout, defaultViewScope);
+    const saved = await DashboardLayout.upsert(req.user.id, layout, defaultViewScope, executiveLayoutNotified ?? null);
     res.json(saved);
   } catch (error) {
     console.error('Error saving dashboard layout:', error);

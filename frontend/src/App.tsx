@@ -22,7 +22,7 @@ import SubmittalList from './pages/submittals/SubmittalList';
 import SubmittalForm from './pages/submittals/SubmittalForm';
 import SubmittalDetail from './pages/submittals/SubmittalDetail';
 import ChangeOrderList from './pages/changeOrders/ChangeOrderList';
-import ChangeOrderForm from './pages/changeOrders/ChangeOrderForm';
+import ChangeOrderWizard from './pages/changeOrders/ChangeOrderWizard';
 import ChangeOrderDetail from './pages/changeOrders/ChangeOrderDetail';
 import DailyReportList from './pages/dailyReports/DailyReportList';
 import DailyReportDetail from './pages/dailyReports/DailyReportDetail';
@@ -608,9 +608,9 @@ const App: React.FC = () => {
                 <Route path="/projects/:projectId/submittals/new" element={<SubmittalForm />} />
                 <Route path="/projects/:projectId/submittals/:id" element={<SubmittalDetail />} />
                 <Route path="/projects/:projectId/change-orders" element={<ChangeOrderList />} />
-                <Route path="/projects/:projectId/change-orders/new" element={<ChangeOrderForm />} />
+                <Route path="/projects/:projectId/change-orders/new" element={<ChangeOrderWizard />} />
                 <Route path="/projects/:projectId/change-orders/:id" element={<ChangeOrderDetail />} />
-                <Route path="/projects/:projectId/change-orders/:id/edit" element={<ChangeOrderForm />} />
+                <Route path="/projects/:projectId/change-orders/:id/edit" element={<ChangeOrderWizard />} />
                 <Route path="/projects/:projectId/daily-reports" element={<DailyReportList />} />
                 <Route path="/projects/:projectId/daily-reports/:id" element={<DailyReportDetail />} />
                 <Route path="/projects/:projectId/issues" element={<ProjectIssueList />} />
