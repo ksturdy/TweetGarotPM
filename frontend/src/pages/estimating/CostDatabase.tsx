@@ -1690,6 +1690,10 @@ const CurrencyInput: React.FC<{
 };
 
 // Source-projects table with per-row exclude checkboxes, inline sqft editing, and scopes popup.
+type ProjSortKey = 'number' | 'name' | 'status' | 'department_number' | 'market' |
+  'start_date' | 'end_date' | 'contract_value' | 'phase_est_cost' | 'phase_jtd_cost' |
+  'total_sqft' | 'cost_per_sqft' | 'pct';
+
 const SourceProjectsTable: React.FC<{
   projects: ProjectRow[];
   excluded: Set<number>;
@@ -1706,6 +1710,26 @@ const SourceProjectsTable: React.FC<{
   const [scopesPopupPos, setScopesPopupPos] = useState<{ top: number; left: number } | null>(null);
   const [pendingScopes, setPendingScopes] = useState<string[]>([]);
   const popupRef = useRef<HTMLDivElement>(null);
+  const [sort, setSort] = useState<{ key: ProjSortKey; dir: 'asc' | 'desc' }>({ key: 'number', dir: 'asc' });
+
+  const toggleProjSort = (key: ProjSortKey) =>
+    setSort(prev => prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'desc' });
+
+  const ProjSortTh: React.FC<{ k: ProjSortKey; align?: 'left' | 'right'; children: React.ReactNode }> = ({ k, align = 'right', children }) => {
+    const active = sort.key === k;
+    return (
+      <th onClick={() => toggleProjSort(k)} style={{
+        textAlign: align, padding: '0.5rem 0.5rem', fontSize: '0.65rem',
+        fontWeight: 700, color: active ? '#1e293b' : '#475569', textTransform: 'uppercase',
+        whiteSpace: 'nowrap', cursor: 'pointer', userSelect: 'none',
+      }}>
+        {children}
+        <span style={{ marginLeft: '0.25rem', opacity: active ? 1 : 0.3 }}>
+          {active ? (sort.dir === 'asc' ? '▲' : '▼') : '▲'}
+        </span>
+      </th>
+    );
+  };
 
   const startEdit = (p: ProjectRow) => {
     if (!onSqftSave) return;
@@ -1741,6 +1765,26 @@ const SourceProjectsTable: React.FC<{
     return s + (p.phase_jtd_cost > 0 ? p.phase_jtd_cost : (p.contract_value || 0));
   }, 0);
 
+  const sortedProjects = [...projects].sort((a, b) => {
+    const { key, dir } = sort;
+    let av: string | number | null | undefined;
+    let bv: string | number | null | undefined;
+    if (key === 'pct') {
+      av = a.phase_jtd_cost > 0 ? a.phase_jtd_cost : (a.contract_value || 0);
+      bv = b.phase_jtd_cost > 0 ? b.phase_jtd_cost : (b.contract_value || 0);
+    } else {
+      av = a[key as keyof ProjectRow] as string | number | null | undefined;
+      bv = b[key as keyof ProjectRow] as string | number | null | undefined;
+    }
+    if (av == null && bv == null) return 0;
+    if (av == null) return dir === 'asc' ? 1 : -1;
+    if (bv == null) return dir === 'asc' ? -1 : 1;
+    if (typeof av === 'string' && typeof bv === 'string') {
+      return dir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
+    }
+    return dir === 'asc' ? (av as number) - (bv as number) : (bv as number) - (av as number);
+  });
+
   return (
     <>
       <table style={tableStyle}>
@@ -1754,18 +1798,26 @@ const SourceProjectsTable: React.FC<{
               title={excluded.size === 0 ? 'Unselect all' : 'Select all'}
             />
           </Th>
-          <Th align="left">Number</Th><Th align="left">Name</Th>
-          <Th align="left">Status</Th><Th align="left">Dept</Th><Th align="left">Market</Th>
-          <Th align="left">Start</Th><Th align="left">End</Th>
-          <Th>Contract</Th><Th>Phase Est</Th><Th>Phase JTD</Th>
-          <Th>Sq Ft {onSqftSave && <span style={{ fontWeight: 400, textTransform: 'none', fontSize: '0.6rem', color: '#94a3b8' }}>(click to edit)</span>}</Th>
-          <Th>JTD $/SF</Th>
+          <ProjSortTh k="number" align="left">Number</ProjSortTh>
+          <ProjSortTh k="name" align="left">Name</ProjSortTh>
+          <ProjSortTh k="status" align="left">Status</ProjSortTh>
+          <ProjSortTh k="department_number" align="left">Dept</ProjSortTh>
+          <ProjSortTh k="market" align="left">Market</ProjSortTh>
+          <ProjSortTh k="start_date" align="left">Start</ProjSortTh>
+          <ProjSortTh k="end_date" align="left">End</ProjSortTh>
+          <ProjSortTh k="contract_value">Contract</ProjSortTh>
+          <ProjSortTh k="phase_est_cost">Phase Est</ProjSortTh>
+          <ProjSortTh k="phase_jtd_cost">Phase JTD</ProjSortTh>
+          <ProjSortTh k="total_sqft">
+            Sq Ft {onSqftSave && <span style={{ fontWeight: 400, textTransform: 'none', fontSize: '0.6rem', color: '#94a3b8' }}>(click to edit)</span>}
+          </ProjSortTh>
+          <ProjSortTh k="cost_per_sqft">JTD $/SF</ProjSortTh>
           {onScopesSave && <Th align="left">Scopes</Th>}
           {onScopeMap && <Th align="left">Vista</Th>}
-          <Th>% of Total</Th>
+          <ProjSortTh k="pct">% of Total</ProjSortTh>
         </tr></thead>
         <tbody>
-          {projects.map(p => {
+          {sortedProjects.map(p => {
             const isExcluded = excluded.has(p.id);
             const baseVal = p.phase_jtd_cost > 0 ? p.phase_jtd_cost : (p.contract_value || 0);
             const pct = includedTotal > 0 && !isExcluded ? baseVal / includedTotal : 0;
