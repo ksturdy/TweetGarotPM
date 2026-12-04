@@ -15,9 +15,6 @@ export function laborLineTotal(line: LaborLine, compositeLoss: number): number {
   return raw * (1 + Number(line.fringe_pct) / 100 + Number(line.payroll_tax_pct) / 100 + Number(line.small_tools_pct) / 100);
 }
 
-function laborLineRaw(line: LaborLine, compositeLoss: number): number {
-  return adjHours(line, compositeLoss) * line.wage_rate;
-}
 
 const divider = (thick?: boolean) => (
   <div style={{ borderTop: `${thick ? 2 : 1}px solid ${thick ? '#002356' : '#e2e8f0'}`, margin: '0.4rem 0' }} />
@@ -39,11 +36,17 @@ const row = (label: string, value: number, indent?: boolean, bold?: boolean, big
 
 // ── Per-labor-line detail block ───────────────────────────────────────────────
 const LaborLineDetail: React.FC<{ line: LaborLine; compositeLoss: number; divisor: number }> = ({ line, compositeLoss: loss, divisor: div }) => {
+  const workers = Number(line.workers);
+  const baseHoursEach = Number(line.base_hours);
+  const wageRate = Number(line.wage_rate);
+  const baseHoursTotal = workers * baseHoursEach;
+  const baseRawCost = baseHoursTotal * wageRate;
   const adj = adjHours(line, loss);
-  const rawLabor = laborLineRaw(line, loss);
-  const fringe = rawLabor * (line.fringe_pct / 100);
-  const payroll = rawLabor * (line.payroll_tax_pct / 100);
-  const tools = rawLabor * (line.small_tools_pct / 100);
+  const rawLabor = adj * wageRate;
+  const addedCost = rawLabor - baseRawCost;
+  const fringe = rawLabor * (Number(line.fringe_pct) / 100);
+  const payroll = rawLabor * (Number(line.payroll_tax_pct) / 100);
+  const tools = rawLabor * (Number(line.small_tools_pct) / 100);
   const lineTotal = laborLineTotal(line, loss);
 
   return (
@@ -54,18 +57,45 @@ const LaborLineDetail: React.FC<{ line: LaborLine; compositeLoss: number; diviso
         <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>{fmt(lineTotal)}</span>
       </div>
 
-      {/* Hours derivation */}
+      {/* Hours derivation — before/after comparison */}
       <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.6rem 0.75rem', marginBottom: '0.4rem', fontSize: '0.78rem', color: '#64748b' }}>
-        {line.workers} workers × {line.base_hours.toFixed(1)}h base
+        {/* Base hours row */}
+        <div>
+          <span style={{ color: '#374151' }}>
+            {workers} workers × {baseHoursEach.toFixed(1)}h = <strong style={{ color: '#002356' }}>{baseHoursTotal.toFixed(1)} base hours</strong>
+          </span>
+          <span style={{ marginLeft: '0.75rem', color: '#94a3b8' }}>
+            @ {fmt(wageRate)}/hr = {fmt(baseRawCost)}
+          </span>
+        </div>
+
+        {/* Productivity adjustment rows — only when loss is applied */}
         {loss > 0 && (
-          <span style={{ color: '#92400e' }}> ÷ {div.toFixed(3)} productivity factor</span>
+          <>
+            <div style={{ borderTop: '1px dashed #cbd5e1', margin: '0.4rem 0', paddingTop: '0.4rem' }}>
+              <span style={{ color: '#92400e', fontWeight: 600 }}>
+                Productivity adjustment (÷ {div.toFixed(3)}):
+              </span>
+              <span style={{ marginLeft: '0.5rem', color: '#374151' }}>
+                {baseHoursTotal.toFixed(1)}h → <strong style={{ color: '#002356' }}>{adj.toFixed(1)} adjusted hours</strong>
+              </span>
+              <span style={{ marginLeft: '0.75rem', color: '#94a3b8' }}>
+                @ {fmt(wageRate)}/hr = {fmt(rawLabor)}
+              </span>
+            </div>
+            <div style={{ color: '#c2410c', fontWeight: 700, fontSize: '0.75rem' }}>
+              Added cost due to productivity loss: +{fmt(addedCost)}{' '}
+              <span style={{ fontWeight: 400, color: '#9a3412' }}>
+                (+{baseRawCost > 0 ? ((addedCost / baseRawCost) * 100).toFixed(1) : '0.0'}%)
+              </span>
+            </div>
+          </>
         )}
-        {' '} = <strong style={{ color: '#002356' }}>{adj.toFixed(1)} adjusted hours</strong>
       </div>
 
       {/* Cost components */}
       <div style={{ paddingLeft: '0.5rem' }}>
-        {row(`Raw Labor (${adj.toFixed(1)}h × ${fmt(line.wage_rate)}/hr)`, rawLabor, false, false)}
+        {row(`Raw Labor (${adj.toFixed(1)}h × ${fmt(wageRate)}/hr)`, rawLabor, false, false)}
         {row(`+ Fringe Benefits (${line.fringe_pct}%)`, fringe, true, false, false, false)}
         {row(`+ Payroll Taxes (${line.payroll_tax_pct}%)`, payroll, true)}
         {row(`+ Small Tools (${line.small_tools_pct}%)`, tools, true)}
