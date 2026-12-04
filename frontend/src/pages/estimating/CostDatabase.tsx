@@ -134,6 +134,7 @@ const CostDatabase: React.FC = () => {
     try { const s = sessionStorage.getItem(FILTER_KEY); return s ? JSON.parse(s) : {}; } catch { return {}; }
   });
   const [excluded, setExcluded] = useState<Set<number>>(new Set());
+  const [showTotals, setShowTotals] = useState(false);
   const [tab, setTab] = useState<Tab>('cost-type');
   const [drillPhase, setDrillPhase] = useState<{ phase: string; cost_type: number } | null>(null);
   const [search, setSearch] = useState('');
@@ -664,23 +665,31 @@ const CostDatabase: React.FC = () => {
         </div>
       </div>
 
-      {/* Summary cards — per-project averages (project count stays a count) */}
+      {/* Summary cards — toggle between per-project averages and totals */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.6rem', marginBottom: '1rem' }}>
         <Card label="Projects" value={fmtNum(summary?.project_count)} color="#3b82f6" />
-        <Card label="Avg Contract Value" value={fmt(safeAvg(summary?.contract_value_total || 0, summary?.project_count || 0))} color="#0ea5e9" />
-        <Card label="Avg Est Cost" value={fmt(safeAvg(summary?.est_cost || 0, summary?.project_count || 0))} color="#8b5cf6" />
-        <Card label="Avg JTD Cost" value={fmt(safeAvg(summary?.jtd_cost || 0, summary?.project_count || 0))} color="#f59e0b" />
-        <Card label="Avg Committed" value={fmt(safeAvg(summary?.committed_cost || 0, summary?.project_count || 0))} color="#6366f1" />
-        <Card label="Avg Projected" value={fmt(safeAvg(summary?.projected_cost || 0, summary?.project_count || 0))} color="#10b981" />
-        <Card label="Avg Est Hours" value={fmtNum(safeAvg(summary?.est_hours || 0, summary?.project_count || 0))} color="#64748b" />
-        <Card label="Avg JTD Hours" value={fmtNum(safeAvg(summary?.jtd_hours || 0, summary?.project_count || 0))} color="#64748b" />
+        <Card label={showTotals ? 'Total Contract Value' : 'Avg Contract Value'} value={showTotals ? fmt(summary?.contract_value_total) : fmt(safeAvg(summary?.contract_value_total || 0, summary?.project_count || 0))} color="#0ea5e9" />
+        <Card label={showTotals ? 'Total Est Cost' : 'Avg Est Cost'} value={showTotals ? fmt(summary?.est_cost) : fmt(safeAvg(summary?.est_cost || 0, summary?.project_count || 0))} color="#8b5cf6" />
+        <Card label={showTotals ? 'Total JTD Cost' : 'Avg JTD Cost'} value={showTotals ? fmt(summary?.jtd_cost) : fmt(safeAvg(summary?.jtd_cost || 0, summary?.project_count || 0))} color="#f59e0b" />
+        <Card label={showTotals ? 'Total Committed' : 'Avg Committed'} value={showTotals ? fmt(summary?.committed_cost) : fmt(safeAvg(summary?.committed_cost || 0, summary?.project_count || 0))} color="#6366f1" />
+        <Card label={showTotals ? 'Total Projected' : 'Avg Projected'} value={showTotals ? fmt(summary?.projected_cost) : fmt(safeAvg(summary?.projected_cost || 0, summary?.project_count || 0))} color="#10b981" />
+        <Card label={showTotals ? 'Total Est Hours' : 'Avg Est Hours'} value={showTotals ? fmtNum(summary?.est_hours) : fmtNum(safeAvg(summary?.est_hours || 0, summary?.project_count || 0))} color="#64748b" />
+        <Card label={showTotals ? 'Total JTD Hours' : 'Avg JTD Hours'} value={showTotals ? fmtNum(summary?.jtd_hours) : fmtNum(safeAvg(summary?.jtd_hours || 0, summary?.project_count || 0))} color="#64748b" />
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: '0.4rem', borderBottom: '1px solid #e2e8f0', marginBottom: '1rem' }}>
-        <TabBtn active={tab === 'cost-type'} onClick={() => setTab('cost-type')}>By Cost Type</TabBtn>
-        <TabBtn active={tab === 'phase'} onClick={() => setTab('phase')}>By Phase Code</TabBtn>
-        <TabBtn active={tab === 'projects'} onClick={() => setTab('projects')}>Source Projects</TabBtn>
+      <div style={{ display: 'flex', gap: '0.4rem', borderBottom: '1px solid #e2e8f0', marginBottom: '1rem', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', gap: '0.4rem' }}>
+          <TabBtn active={tab === 'cost-type'} onClick={() => setTab('cost-type')}>By Cost Type</TabBtn>
+          <TabBtn active={tab === 'phase'} onClick={() => setTab('phase')}>By Phase Code</TabBtn>
+          <TabBtn active={tab === 'projects'} onClick={() => setTab('projects')}>Source Projects</TabBtn>
+        </div>
+        {tab !== 'projects' && (
+          <div style={{ display: 'flex', border: '1px solid #cbd5e1', borderRadius: '6px', overflow: 'hidden', fontSize: '0.72rem', marginBottom: '1px' }}>
+            <button onClick={() => setShowTotals(false)} style={{ padding: '0.2rem 0.65rem', background: !showTotals ? '#002356' : '#fff', color: !showTotals ? '#fff' : '#64748b', border: 'none', cursor: 'pointer', fontWeight: !showTotals ? 600 : 400, transition: 'all 0.15s' }}>Avg</button>
+            <button onClick={() => setShowTotals(true)} style={{ padding: '0.2rem 0.65rem', background: showTotals ? '#002356' : '#fff', color: showTotals ? '#fff' : '#64748b', border: 'none', cursor: 'pointer', fontWeight: showTotals ? 600 : 400, transition: 'all 0.15s' }}>Total</button>
+          </div>
+        )}
       </div>
 
       {/* Tab content */}
@@ -699,9 +708,12 @@ const CostDatabase: React.FC = () => {
                 <thead><tr style={theadRow}>
                   <Th align="left">Cost Type</Th>
                   <Th>Projects</Th><Th>Phases</Th>
-                  <Th>Avg Est Cost</Th><Th>Avg JTD Cost</Th>
-                  <Th>Avg Committed</Th><Th>Avg Projected</Th>
-                  <Th>Avg Est Hrs</Th><Th>Avg JTD Hrs</Th>
+                  <Th>{showTotals ? 'Total Est Cost' : 'Avg Est Cost'}</Th>
+                  <Th>{showTotals ? 'Total JTD Cost' : 'Avg JTD Cost'}</Th>
+                  <Th>{showTotals ? 'Total Committed' : 'Avg Committed'}</Th>
+                  <Th>{showTotals ? 'Total Projected' : 'Avg Projected'}</Th>
+                  <Th>{showTotals ? 'Total Est Hrs' : 'Avg Est Hrs'}</Th>
+                  <Th>{showTotals ? 'Total JTD Hrs' : 'Avg JTD Hrs'}</Th>
                   <Th>Variance %</Th>
                   <Th>% of Total</Th>
                 </tr></thead>
@@ -715,12 +727,12 @@ const CostDatabase: React.FC = () => {
                         <Td style={{ fontWeight: 600 }}>{COST_TYPE_LABELS[r.cost_type] || `Type ${r.cost_type}`}</Td>
                         <Td align="right">{fmtNum(r.project_count)}</Td>
                         <Td align="right">{fmtNum(r.phase_count)}</Td>
-                        <Td align="right">{fmt(safeAvg(r.est_cost, r.project_count))}</Td>
-                        <Td align="right">{fmt(safeAvg(r.jtd_cost, r.project_count))}</Td>
-                        <Td align="right">{fmt(safeAvg(r.committed_cost, r.project_count))}</Td>
-                        <Td align="right">{fmt(safeAvg(r.projected_cost, r.project_count))}</Td>
-                        <Td align="right">{fmtNum(safeAvg(r.est_hours, r.project_count))}</Td>
-                        <Td align="right">{fmtNum(safeAvg(r.jtd_hours, r.project_count))}</Td>
+                        <Td align="right">{showTotals ? fmt(r.est_cost) : fmt(safeAvg(r.est_cost, r.project_count))}</Td>
+                        <Td align="right">{showTotals ? fmt(r.jtd_cost) : fmt(safeAvg(r.jtd_cost, r.project_count))}</Td>
+                        <Td align="right">{showTotals ? fmt(r.committed_cost) : fmt(safeAvg(r.committed_cost, r.project_count))}</Td>
+                        <Td align="right">{showTotals ? fmt(r.projected_cost) : fmt(safeAvg(r.projected_cost, r.project_count))}</Td>
+                        <Td align="right">{showTotals ? fmtNum(r.est_hours) : fmtNum(safeAvg(r.est_hours, r.project_count))}</Td>
+                        <Td align="right">{showTotals ? fmtNum(r.jtd_hours) : fmtNum(safeAvg(r.jtd_hours, r.project_count))}</Td>
                         <Td align="right" style={{ color: variancePct == null ? undefined : variancePct > 0.05 ? '#ef4444' : variancePct < -0.05 ? '#10b981' : '#f59e0b', fontWeight: 600 }}>
                           {variancePct == null ? '-' : `${(variancePct * 100).toFixed(1)}%`}
                         </Td>
@@ -795,12 +807,12 @@ const CostDatabase: React.FC = () => {
                   <SortHeader k="phase_description" sort={phaseSort} onSort={togglePhaseSort} align="left">Description</SortHeader>
                   <SortHeader k="cost_type" sort={phaseSort} onSort={togglePhaseSort}>Cost Type</SortHeader>
                   <SortHeader k="project_count" sort={phaseSort} onSort={togglePhaseSort}>Projects</SortHeader>
-                  <SortHeader k="avg_est_cost" sort={phaseSort} onSort={togglePhaseSort}>Avg Est Cost</SortHeader>
-                  <SortHeader k="avg_jtd_cost" sort={phaseSort} onSort={togglePhaseSort}>Avg JTD Cost</SortHeader>
-                  <SortHeader k="avg_committed_cost" sort={phaseSort} onSort={togglePhaseSort}>Avg Committed</SortHeader>
-                  <SortHeader k="avg_projected_cost" sort={phaseSort} onSort={togglePhaseSort}>Avg Projected</SortHeader>
-                  <SortHeader k="avg_est_hours" sort={phaseSort} onSort={togglePhaseSort}>Avg Est Hrs</SortHeader>
-                  <SortHeader k="avg_jtd_hours" sort={phaseSort} onSort={togglePhaseSort}>Avg JTD Hrs</SortHeader>
+                  <SortHeader k="avg_est_cost" sort={phaseSort} onSort={togglePhaseSort}>{showTotals ? 'Total Est Cost' : 'Avg Est Cost'}</SortHeader>
+                  <SortHeader k="avg_jtd_cost" sort={phaseSort} onSort={togglePhaseSort}>{showTotals ? 'Total JTD Cost' : 'Avg JTD Cost'}</SortHeader>
+                  <SortHeader k="avg_committed_cost" sort={phaseSort} onSort={togglePhaseSort}>{showTotals ? 'Total Committed' : 'Avg Committed'}</SortHeader>
+                  <SortHeader k="avg_projected_cost" sort={phaseSort} onSort={togglePhaseSort}>{showTotals ? 'Total Projected' : 'Avg Projected'}</SortHeader>
+                  <SortHeader k="avg_est_hours" sort={phaseSort} onSort={togglePhaseSort}>{showTotals ? 'Total Est Hrs' : 'Avg Est Hrs'}</SortHeader>
+                  <SortHeader k="avg_jtd_hours" sort={phaseSort} onSort={togglePhaseSort}>{showTotals ? 'Total JTD Hrs' : 'Avg JTD Hrs'}</SortHeader>
                   <SortHeader k="avg_percent_complete" sort={phaseSort} onSort={togglePhaseSort}>Avg %</SortHeader>
                   <SortHeader k="pct_of_total" sort={phaseSort} onSort={togglePhaseSort}>% of Total</SortHeader>
                 </tr></thead>
@@ -814,12 +826,12 @@ const CostDatabase: React.FC = () => {
                       </Td>
                       <Td align="right">{COST_TYPE_LABELS[r.cost_type] || r.cost_type}</Td>
                       <Td align="right">{fmtNum(r.project_count)}</Td>
-                      <Td align="right">{fmt(r.avg_est_cost)}</Td>
-                      <Td align="right">{fmt(r.avg_jtd_cost)}</Td>
-                      <Td align="right">{fmt(r.avg_committed_cost)}</Td>
-                      <Td align="right">{fmt(r.avg_projected_cost)}</Td>
-                      <Td align="right">{fmtNum(r.avg_est_hours)}</Td>
-                      <Td align="right">{fmtNum(r.avg_jtd_hours)}</Td>
+                      <Td align="right">{showTotals ? fmt(r.est_cost) : fmt(r.avg_est_cost)}</Td>
+                      <Td align="right">{showTotals ? fmt(r.jtd_cost) : fmt(r.avg_jtd_cost)}</Td>
+                      <Td align="right">{showTotals ? fmt(r.committed_cost) : fmt(r.avg_committed_cost)}</Td>
+                      <Td align="right">{showTotals ? fmt(r.projected_cost) : fmt(r.avg_projected_cost)}</Td>
+                      <Td align="right">{showTotals ? fmtNum(r.est_hours) : fmtNum(r.avg_est_hours)}</Td>
+                      <Td align="right">{showTotals ? fmtNum(r.jtd_hours) : fmtNum(r.avg_jtd_hours)}</Td>
                       <Td align="right">{fmtPct(r.avg_percent_complete)}</Td>
                       <Td align="right" style={{ fontWeight: 600, color: '#3b82f6' }}>{(r.pct_of_total * 100).toFixed(1)}%</Td>
                     </tr>
