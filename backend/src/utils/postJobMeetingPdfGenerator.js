@@ -41,14 +41,105 @@ const COMPANY_ROLE_LABELS = {
 const STAR = '&#9733;';
 const EMPTY_STAR = '&#9734;';
 const stars = (n) => {
-  if (!n) return '—';
-  return Array.from({ length: 5 }, (_, i) => i < n ? STAR : EMPTY_STAR).join('');
+  if (!n) return '<span style="color:#d1d5db">&#9734;&#9734;&#9734;&#9734;&#9734;</span>';
+  return Array.from({ length: 5 }, (_, i) =>
+    `<span style="color:${i < n ? '#f97316' : '#d1d5db'}">${i < n ? STAR : EMPTY_STAR}</span>`
+  ).join('');
 };
 
 const COST_TYPE_LABELS_PDF = { 1: 'Labor', 2: 'Material', 3: 'Subcontract', 4: 'Equipment', 5: 'General Conditions' };
 
-function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType, team, contacts, gainFadeNotes = [] }, logoBase64) {
+const OFFICE_ROLES_PDF = new Set([
+  'Project Manager', 'Assistant PM', 'Project Coordinator', 'Project Engineer',
+  'Safety Manager', 'BIM Lead', 'BIM Manager', 'Estimator', 'Accounting', 'Administrative',
+]);
+
+const ASSIGNMENT_TRADES_PDF = ['Pipefitter', 'Plumber', 'Sheet Metal', 'Metal Trades', 'HVAC Service'];
+
+const ASSIGNMENT_ROLES_PDF = [
+  'Superintendent', 'General Foreman', 'Foreman', 'Journeyman',
+  'Apprentice 5', 'Apprentice 4', 'Apprentice 3', 'Apprentice 2', 'Apprentice 1',
+  'Pre-Apprentice', 'Youth Apprentice', 'Industrial Fabricator', 'Helper',
+];
+const roleOrderPdf = new Map(ASSIGNMENT_ROLES_PDF.map((r, i) => [r, i]));
+const sortByRole = (a, b) => (roleOrderPdf.get(a.role) ?? 999) - (roleOrderPdf.get(b.role) ?? 999);
+
+function buildTeamHtml(teamPerf) {
+  const members = teamPerf.members || [];
+  if (!members.length) return `<div style="color:#9ca3af;font-size:9px;font-style:italic">No team members saved.</div>`;
+
+  const mgmtMembers = members.filter(m => OFFICE_ROLES_PDF.has(m.role));
+  const fieldMembers = members.filter(m => !OFFICE_ROLES_PDF.has(m.role));
+
+  let html = '';
+
+  // Office / Management — no trade column
+  if (mgmtMembers.length) {
+    html += `<div class="group-label">Office / Management</div>
+    <table style="margin-bottom:8px">
+      <thead><tr><th>Name</th><th style="width:130px">Role</th><th style="width:90px">Rating</th><th>Notes</th></tr></thead>
+      <tbody>
+        ${mgmtMembers.map(m => `
+        <tr>
+          <td style="font-weight:600">${esc(m.name)}</td>
+          <td>${esc(m.role || '—')}</td>
+          <td>${stars(m.rating)}</td>
+          <td style="color:#374151">${esc(m.notes || '')}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+  }
+
+  // Field Crew — single table with trade separator rows for alignment
+  if (fieldMembers.length) {
+    html += `<div class="group-label" style="margin-top:8px">Field Crew</div>
+    <table style="table-layout:fixed;width:100%">
+      <colgroup>
+        <col style="width:30%">
+        <col style="width:18%">
+        <col style="width:18%">
+        <col style="width:34%">
+      </colgroup>
+      <thead><tr><th>Name</th><th>Title</th><th>Rating</th><th>Notes</th></tr></thead>
+      <tbody>`;
+
+    const tradeGroups = [];
+    const seen = new Set();
+    for (const trade of ASSIGNMENT_TRADES_PDF) {
+      const rows = fieldMembers.filter(m => m.trade === trade).sort(sortByRole);
+      if (rows.length) { tradeGroups.push({ label: trade, rows }); seen.add(trade); }
+    }
+    const otherTrades = [...new Set(fieldMembers.filter(m => m.trade && !seen.has(m.trade)).map(m => m.trade))];
+    for (const trade of otherTrades) {
+      tradeGroups.push({ label: trade, rows: fieldMembers.filter(m => m.trade === trade).sort(sortByRole) });
+    }
+    const noTrade = fieldMembers.filter(m => !m.trade).sort(sortByRole);
+    if (noTrade.length) tradeGroups.push({ label: 'Unassigned', rows: noTrade });
+
+    for (const { label, rows } of tradeGroups) {
+      html += `<tr><td colspan="4" style="background:#f0f4f8;font-size:8px;font-weight:700;color:#4b5563;text-transform:uppercase;letter-spacing:0.05em;padding:4px 8px;border-bottom:1px solid #e5e7eb">${esc(label)}</td></tr>`;
+      html += rows.map(m => `
+        <tr>
+          <td style="font-weight:600">${esc(m.name)}</td>
+          <td>${esc(m.role || '—')}</td>
+          <td>${stars(m.rating)}</td>
+          <td style="color:#374151">${esc(m.notes || '')}</td>
+        </tr>`).join('');
+    }
+
+    html += `</tbody></table>`;
+  }
+
+  if (teamPerf.overall_notes) {
+    html += `<div class="notes-block"><strong>Team Notes:</strong> ${esc(teamPerf.overall_notes)}</div>`;
+  }
+
+  return html;
+}
+
+function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType, team, contacts, gainFadeNotes = [], pjmImages = [] }, logoBase64) {
   const summary = meeting.project_summary || {};
+  const caseStudy = meeting.case_study || {};
   const teamPerf = meeting.team_performance || {};
   const contactSum = meeting.contact_summary || {};
   const financials = meeting.financials || {};
@@ -58,61 +149,55 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
   const lessons = meeting.lessons_learned || {};
 
   const logoImg = logoBase64
-    ? `<img src="${logoBase64}" style="height:40px;object-fit:contain;" alt="Logo">`
-    : '<span style="font-size:18px;font-weight:700;color:#1e3a5f;">Tweet Garot</span>';
+    ? `<img src="${logoBase64}" style="height:40px;object-fit:contain;filter:brightness(0) invert(1);" alt="Logo">`
+    : '<span style="font-size:18px;font-weight:700;color:#fff;">Tweet Garot</span>';
 
   const totalEst = costByType.reduce((s, r) => s + (r.est_cost || 0), 0);
   const totalJtd = costByType.reduce((s, r) => s + (r.jtd_cost || 0), 0);
   const costVariance = totalEst - totalJtd;
 
-  const gainFadePct = contract
+  const gfPct = contract
     ? ((parseFloat(contract.gross_profit_percent) || 0) - (parseFloat(contract.original_estimated_margin_pct) || 0)) * 100
     : null;
-  const gainFadeColor = gainFadePct == null ? '#374151' : gainFadePct >= 0 ? '#065f46' : '#7f1d1d';
-  const gainFadeBg = gainFadePct == null ? '#f9fafb' : gainFadePct >= 0 ? '#d1fae5' : '#fee2e2';
+  const gfColor = gfPct == null ? '#374151' : gfPct >= 0 ? '#065f46' : '#7f1d1d';
+  const gfBg   = gfPct == null ? '#f9fafb' : gfPct >= 0 ? '#d1fae5' : '#fee2e2';
 
-  // Cost breakdown table rows
   const costRows = costByType.map(r => {
     const variance = r.est_cost - r.jtd_cost;
-    const varColor = variance >= 0 ? '#065f46' : '#991b1b';
     return `
       <tr>
         <td>${esc(r.label)}</td>
         <td style="text-align:right">${fmt$(r.est_cost)}</td>
         <td style="text-align:right">${fmt$(r.jtd_cost)}</td>
-        <td style="text-align:right;color:${varColor};font-weight:600">${fmt$(variance)}</td>
+        <td style="text-align:right;color:${variance >= 0 ? '#065f46' : '#991b1b'};font-weight:600">${fmt$(variance)}</td>
       </tr>`;
   }).join('');
 
-  // Team roster rows
-  const mgmtRows = team.filter(m =>
-    ['Project Manager','Assistant PM','Project Coordinator','Safety Manager','BIM Lead','BIM Manager','Project Engineer'].includes(m.role)
-  ).map(m => `
-    <tr>
-      <td>${esc(m.role)}</td>
-      <td>${esc(m.first_name)} ${esc(m.last_name)}</td>
-      <td>${esc(m.mobile_phone || m.email || '—')}</td>
-    </tr>`).join('');
-
-  const fieldRows = team.filter(m =>
-    !['Project Manager','Assistant PM','Project Coordinator','Safety Manager','BIM Lead','BIM Manager','Project Engineer'].includes(m.role)
-  ).map(m => `
-    <tr>
-      <td>${esc(m.role || m.trade || '—')}</td>
-      <td>${esc(m.first_name)} ${esc(m.last_name)}</td>
-      <td>${esc(m.mobile_phone || m.email || '—')}</td>
-    </tr>`).join('');
-
-  // Contact rows grouped by company_role
-  const contactRows = contacts.map(c => `
+  const contactReviewMap = new Map(
+    (contactSum.contact_reviews || []).map(r => [r.key, r])
+  );
+  const contactRows = contacts.map(c => {
+    const key = `${c.company}|${c.first_name}|${c.last_name}`;
+    const review = contactReviewMap.get(key);
+    return `
     <tr>
       <td>${esc(COMPANY_ROLE_LABELS[c.company_role] || c.company_role)}</td>
       <td>${esc(c.company)}</td>
       <td>${esc(c.first_name)} ${esc(c.last_name)}${c.title ? `, ${esc(c.title)}` : ''}</td>
       <td>${esc(c.phone || '—')}</td>
+      <td>${review?.rating ? stars(review.rating) : ''}</td>
+      <td style="color:#374151">${esc(review?.notes || '')}</td>
+    </tr>`;
+  }).join('');
+
+  const additionalContactRows = (contactSum.additional_contacts || []).map(c => `
+    <tr>
+      <td>${esc(c.role)}</td>
+      <td>${esc(c.name)}</td>
+      <td>${esc(c.phone || '—')}</td>
+      <td>${esc(c.email || '—')}</td>
     </tr>`).join('');
 
-  // Auto-pulled gain/fade notes from projection_notes
   const gfAutoRows = gainFadeNotes.map(note => {
     const amt = note.amount != null ? Number(note.amount) : null;
     const amtColor = amt == null ? '#374151' : amt >= 0 ? '#065f46' : '#991b1b';
@@ -127,7 +212,6 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
     </tr>`;
   }).join('');
 
-  // Gain/fade user items
   const gfItems = (gainFade.line_items || []).map(item => `
     <tr>
       <td>${esc(item.category)}</td>
@@ -135,11 +219,9 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
       <td>${esc(item.explanation)}</td>
     </tr>`).join('');
 
-  // Lessons learned
-  const wellItems = (lessons.what_went_well || []).map(i => `<li><strong>${esc(i.category)}:</strong> ${esc(i.description)}</li>`).join('');
+  const wellItems   = (lessons.what_went_well  || []).map(i => `<li><strong>${esc(i.category)}:</strong> ${esc(i.description)}</li>`).join('');
   const improveItems = (lessons.what_to_improve || []).map(i => `<li><strong>${esc(i.category)}:</strong> ${esc(i.description)}</li>`).join('');
 
-  // Risk outcomes
   const riskRows = (risksOut.outcomes || []).map(r => {
     const riskColor = { HIGH: '#7f1d1d', MODERATE: '#78350f', LOW: '#064e3b' }[r.original_risk_level] || '#374151';
     return `
@@ -161,14 +243,14 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
   .page-header { background: linear-gradient(135deg, #1e3a5f 0%, #2d5a8e 100%); color: white; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
   .page-header .title { font-size: 18px; font-weight: 700; }
   .page-header .subtitle { font-size: 11px; opacity: 0.85; margin-top: 2px; }
-  .section { margin-bottom: 20px; break-inside: avoid; }
+  .section { margin-bottom: 16px; break-inside: avoid; }
   .section-header { background: #1e3a5f; color: white; padding: 6px 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-radius: 4px 4px 0 0; }
   .section-body { border: 1px solid #e5e7eb; border-top: none; padding: 10px 12px; border-radius: 0 0 4px 4px; }
   table { width: 100%; border-collapse: collapse; }
   th { background: #f3f4f6; font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 5px 8px; text-align: left; color: #374151; border-bottom: 1px solid #d1d5db; }
   td { padding: 5px 8px; border-bottom: 1px solid #f3f4f6; vertical-align: top; }
   tr:last-child td { border-bottom: none; }
-  .kpi-row { display: flex; gap: 10px; margin-bottom: 10px; }
+  .kpi-row { display: flex; gap: 10px; margin-bottom: 14px; }
   .kpi { flex: 1; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 4px; padding: 8px 10px; text-align: center; }
   .kpi .label { font-size: 8px; color: #6b7280; text-transform: uppercase; font-weight: 600; margin-bottom: 3px; }
   .kpi .value { font-size: 14px; font-weight: 700; color: #1e3a5f; }
@@ -183,7 +265,8 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
   .meta-item { display: flex; gap: 6px; }
   .meta-label { font-weight: 600; color: #374151; min-width: 100px; }
   .meta-value { color: #111; }
-  .tab-label { font-size: 10px; font-weight: 700; color: #1e3a5f; border-bottom: 2px solid #f97316; padding-bottom: 3px; margin: 12px 0 8px; text-transform: uppercase; }
+  .tab-label { font-size: 10px; font-weight: 700; color: #1e3a5f; border-bottom: 2px solid #f97316; padding-bottom: 3px; margin: 10px 0 6px; text-transform: uppercase; }
+  .group-label { font-size: 9px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; margin-top: 2px; }
 </style>
 </head>
 <body>
@@ -208,46 +291,66 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
 </div>
 
 <!-- ═══════ TAB 1: POST-PROJECT INFORMATION ═══════ -->
+<div class="tab-label">Tab 1 — Post-Project Information</div>
 
-<!-- Team Section -->
+<!-- Case Study -->
+${(caseStudy.title || caseStudy.challenge || caseStudy.solution || caseStudy.results || pjmImages.length) ? `
 <div class="section">
-  <div class="section-header">Project Team</div>
+  <div class="section-header">Case Study</div>
   <div class="section-body">
-    ${mgmtRows ? `
-    <div class="tab-label">Office / Management</div>
-    <table>
-      <thead><tr><th>Role</th><th>Name</th><th>Contact</th></tr></thead>
-      <tbody>${mgmtRows}</tbody>
-    </table>` : ''}
-    ${fieldRows ? `
-    <div class="tab-label">Field Crew</div>
-    <table>
-      <thead><tr><th>Role / Trade</th><th>Name</th><th>Contact</th></tr></thead>
-      <tbody>${fieldRows}</tbody>
-    </table>` : ''}
-    ${!mgmtRows && !fieldRows ? `<div style="color:#9ca3af;font-size:9px;font-style:italic">No team members assigned.</div>` : ''}
-    ${teamPerf.overall_notes ? `<div class="notes-block">${esc(teamPerf.overall_notes)}</div>` : ''}
-  </div>
-</div>
 
-<!-- Contacts Section -->
-<div class="section">
-  <div class="section-header">Project Contacts</div>
-  <div class="section-body">
-    ${contactRows ? `
-    <table>
-      <thead><tr><th>Role</th><th>Company</th><th>Contact</th><th>Phone</th></tr></thead>
-      <tbody>${contactRows}</tbody>
-    </table>` : `<div style="color:#9ca3af;font-size:9px;font-style:italic">No contacts on record.</div>`}
-    ${contactSum.notes ? `<div class="notes-block">${esc(contactSum.notes)}</div>` : ''}
+    ${caseStudy.title || caseStudy.subtitle || caseStudy.executive_summary ? `
+    <div style="margin-bottom:10px">
+      ${caseStudy.title ? `<div style="font-size:14px;font-weight:700;color:#1e3a5f;margin-bottom:2px">${esc(caseStudy.title)}</div>` : ''}
+      ${caseStudy.subtitle ? `<div style="font-size:11px;color:#6b7280;margin-bottom:6px">${esc(caseStudy.subtitle)}</div>` : ''}
+      ${caseStudy.executive_summary ? `<div style="font-size:9px;color:#374151;line-height:1.5">${esc(caseStudy.executive_summary)}</div>` : ''}
+    </div>` : ''}
+
+    ${caseStudy.challenge || caseStudy.solution || caseStudy.results ? `
+    <table style="margin-bottom:10px">
+      <thead><tr><th style="width:33%">Challenge</th><th style="width:33%">Solution</th><th>Results</th></tr></thead>
+      <tbody>
+        <tr style="vertical-align:top">
+          <td style="line-height:1.5">${esc(caseStudy.challenge || '—')}</td>
+          <td style="line-height:1.5">${esc(caseStudy.solution || '—')}</td>
+          <td style="line-height:1.5">${esc(caseStudy.results || '—')}</td>
+        </tr>
+      </tbody>
+    </table>` : ''}
+
+    ${caseStudy.market || caseStudy.project_size || (caseStudy.construction_type || []).length || (caseStudy.services_provided || []).length ? `
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px;font-size:9px">
+      ${caseStudy.market ? `<div><span style="font-weight:700;color:#374151">Market:</span> ${esc(caseStudy.market)}</div>` : ''}
+      ${caseStudy.project_size ? `<div><span style="font-weight:700;color:#374151">Size:</span> ${esc(caseStudy.project_size)}</div>` : ''}
+      ${(caseStudy.construction_type || []).length ? `<div><span style="font-weight:700;color:#374151">Type:</span> ${(caseStudy.construction_type || []).map(esc).join(', ')}</div>` : ''}
+      ${(caseStudy.services_provided || []).length ? `<div><span style="font-weight:700;color:#374151">Services:</span> ${(caseStudy.services_provided || []).map(esc).join(', ')}</div>` : ''}
+    </div>` : ''}
+
+    ${caseStudy.cost_savings || caseStudy.timeline_improvement_days || caseStudy.quality_score ? `
+    <div style="display:flex;gap:10px;margin-bottom:10px">
+      ${caseStudy.cost_savings ? `<div class="kpi" style="text-align:center;flex:1"><div class="label">Cost Savings</div><div class="value" style="font-size:12px">${fmt$(caseStudy.cost_savings)}</div></div>` : ''}
+      ${caseStudy.timeline_improvement_days ? `<div class="kpi" style="text-align:center;flex:1"><div class="label">Timeline Improvement</div><div class="value" style="font-size:12px">${esc(caseStudy.timeline_improvement_days)} days</div></div>` : ''}
+      ${caseStudy.quality_score ? `<div class="kpi" style="text-align:center;flex:1"><div class="label">Quality Score</div><div class="value" style="font-size:12px">${esc(caseStudy.quality_score)}%</div></div>` : ''}
+    </div>` : ''}
+
+    ${pjmImages.length ? `
+    <div class="group-label" style="margin-bottom:6px">Project Images</div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+      ${pjmImages.slice(0, 6).map(img => `
+      <div style="break-inside:avoid">
+        <img src="${img.image_url || img.file_path}" style="width:100%;height:120px;object-fit:cover;border-radius:4px;display:block" alt="${esc(img.caption || img.file_name)}">
+        ${img.caption ? `<div style="font-size:8px;color:#6b7280;margin-top:2px;text-align:center">${esc(img.caption)}</div>` : ''}
+      </div>`).join('')}
+    </div>` : ''}
+
   </div>
-</div>
+</div>` : ''}
 
 <!-- Project Summary -->
 <div class="section">
-  <div class="section-header">Project Summary</div>
+  <div class="section-header">Project Overview</div>
   <div class="section-body">
-    <div class="meta-grid">
+    <div class="meta-grid" style="margin-bottom:${summary.meeting_notes ? '8px' : '0'}">
       ${summary.overall_rating != null ? `<div class="meta-item"><span class="meta-label">Overall Rating:</span><span class="meta-value">${stars(summary.overall_rating)}</span></div>` : ''}
       ${summary.punch_list_status ? `<div class="meta-item"><span class="meta-label">Punch List:</span><span class="meta-value">${esc(summary.punch_list_status)}</span></div>` : ''}
       ${summary.safety_incident_count != null ? `<div class="meta-item"><span class="meta-label">Safety Incidents:</span><span class="meta-value">${esc(summary.safety_incident_count)}</span></div>` : ''}
@@ -258,31 +361,60 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
   </div>
 </div>
 
+<!-- Team Performance -->
+<div class="section">
+  <div class="section-header">Team Performance</div>
+  <div class="section-body">
+    ${buildTeamHtml(teamPerf)}
+  </div>
+</div>
+
+<!-- Project Contacts -->
+<div class="section">
+  <div class="section-header">Project Contacts</div>
+  <div class="section-body">
+    ${contactRows ? `
+    <table style="margin-bottom:${additionalContactRows || contactSum.notes ? '8px' : '0'}">
+      <thead><tr><th>Role</th><th>Company</th><th>Contact</th><th>Phone</th><th style="width:80px">Rating</th><th>Notes</th></tr></thead>
+      <tbody>${contactRows}</tbody>
+    </table>` : ''}
+    ${additionalContactRows ? `
+    <div class="group-label" style="margin-top:6px">Additional Contacts</div>
+    <table style="margin-bottom:${contactSum.notes ? '8px' : '0'}">
+      <thead><tr><th>Role</th><th>Name</th><th>Phone</th><th>Email</th></tr></thead>
+      <tbody>${additionalContactRows}</tbody>
+    </table>` : ''}
+    ${!contactRows && !additionalContactRows ? `<div style="color:#9ca3af;font-size:9px;font-style:italic">No contacts on record.</div>` : ''}
+    ${contactSum.notes ? `<div class="notes-block">${esc(contactSum.notes)}</div>` : ''}
+  </div>
+</div>
+
 <!-- ═══════ TAB 2: POST-FINANCIAL ═══════ -->
+<div class="tab-label">Tab 2 — Post-Financial</div>
 
 <!-- Gain/Fade Banner -->
-${gainFadePct != null ? `
-<div class="gain-banner" style="background:${gainFadeBg};border:1px solid ${gainFadeColor}30;">
-  <div style="color:${gainFadeColor}">
+${gfPct != null ? `
+<div class="gain-banner" style="background:${gfBg};border:1px solid ${gfColor}40;margin-bottom:12px">
+  <div style="color:${gfColor}">
     <div class="label">Margin Gain / Fade</div>
-    <div class="value">${fmtPct(gainFadePct)}</div>
+    <div class="value">${fmtPct(gfPct)}</div>
   </div>
-  <div style="color:${gainFadeColor};border-left:1px solid ${gainFadeColor}30;padding-left:10px">
+  <div style="color:${gfColor};border-left:1px solid ${gfColor}40;padding-left:10px">
     <div class="label">Original Margin</div>
     <div class="value">${contract?.original_estimated_margin_pct != null ? (parseFloat(contract.original_estimated_margin_pct) * 100).toFixed(1) + '%' : '—'}</div>
   </div>
-  <div style="color:${gainFadeColor};border-left:1px solid ${gainFadeColor}30;padding-left:10px">
+  <div style="color:${gfColor};border-left:1px solid ${gfColor}40;padding-left:10px">
     <div class="label">Final GP%</div>
     <div class="value">${contract?.gross_profit_percent != null ? (parseFloat(contract.gross_profit_percent) * 100).toFixed(1) + '%' : '—'}</div>
   </div>
 </div>` : ''}
 
-<!-- Cost Breakdown Table -->
+<!-- Cost Breakdown -->
 <div class="section">
-  <div class="section-header">Final Cost Summary</div>
+  <div class="section-header">Financial Summary</div>
   <div class="section-body">
     ${costRows ? `
-    <table>
+    <table style="margin-bottom:${financials.billing_notes || financials.change_order_notes ? '8px' : '0'}">
       <thead><tr><th>Cost Type</th><th style="text-align:right">Estimated</th><th style="text-align:right">JTD Actual</th><th style="text-align:right">Variance</th></tr></thead>
       <tbody>
         ${costRows}
@@ -293,7 +425,7 @@ ${gainFadePct != null ? `
           <td style="text-align:right;color:${costVariance >= 0 ? '#065f46' : '#991b1b'}">${fmt$(costVariance)}</td>
         </tr>
       </tbody>
-    </table>` : `<div style="color:#9ca3af;font-size:9px;font-style:italic">No Vista cost data linked.</div>`}
+    </table>` : `<div style="color:#9ca3af;font-size:9px;font-style:italic;margin-bottom:8px">No Vista cost data linked.</div>`}
     ${financials.billing_notes ? `<div class="notes-block"><strong>Billing Notes:</strong> ${esc(financials.billing_notes)}</div>` : ''}
     ${financials.change_order_notes ? `<div class="notes-block"><strong>Change Orders:</strong> ${esc(financials.change_order_notes)}</div>` : ''}
   </div>
@@ -304,13 +436,13 @@ ${gainFadePct != null ? `
   <div class="section-header">Gain / Fade Detail</div>
   <div class="section-body">
     ${gfAutoRows ? `
-    <div style="font-size:9px;color:#6b7280;margin-bottom:4px;">Auto-pulled from Projections &amp; Forecasting</div>
-    <table>
+    <div style="font-size:9px;color:#6b7280;margin-bottom:4px">Auto-pulled from Projections &amp; Forecasting</div>
+    <table style="margin-bottom:${gfItems ? '8px' : '0'}">
       <thead><tr><th>Cost Type</th><th>Category</th><th style="text-align:right">Amount</th><th>Description</th><th style="text-align:center">Recognized</th></tr></thead>
       <tbody>${gfAutoRows}</tbody>
     </table>` : ''}
     ${gfItems ? `
-    ${gfAutoRows ? `<div style="font-size:9px;color:#6b7280;margin:8px 0 4px;">Additional Line Items</div>` : ''}
+    ${gfAutoRows ? `<div style="font-size:9px;color:#6b7280;margin:0 0 4px">Additional Line Items</div>` : ''}
     <table>
       <thead><tr><th>Category</th><th style="text-align:right">Amount</th><th>Explanation</th></tr></thead>
       <tbody>${gfItems}</tbody>
@@ -320,7 +452,7 @@ ${gainFadePct != null ? `
   </div>
 </div>
 
-<!-- Cost Review Items -->
+<!-- Cost Review -->
 <div class="section">
   <div class="section-header">Cost Review — Notable Items</div>
   <div class="section-body">
@@ -342,13 +474,14 @@ ${gainFadePct != null ? `
 </div>
 
 <!-- ═══════ TAB 3: LESSONS LEARNED ═══════ -->
+<div class="tab-label">Tab 3 — Lessons Learned</div>
 
 <!-- Risk Outcomes -->
 <div class="section">
   <div class="section-header">Risk Outcomes</div>
   <div class="section-body">
     ${riskRows ? `
-    <table>
+    <table style="margin-bottom:${risksOut.additional_notes ? '8px' : '0'}">
       <thead><tr><th>Risk Item</th><th>Original Level</th><th>Actual Outcome</th><th>Notes</th></tr></thead>
       <tbody>${riskRows}</tbody>
     </table>` : `<div style="color:#9ca3af;font-size:9px;font-style:italic">No risk outcomes recorded.</div>`}

@@ -252,6 +252,8 @@ export interface EmployeeHistoryRecord {
 }
 
 export const ASSIGNMENT_ROLES = [
+  'Superintendent',
+  'General Foreman',
   'Foreman',
   'Journeyman',
   'Apprentice 5',
@@ -263,6 +265,19 @@ export const ASSIGNMENT_ROLES = [
   'Youth Apprentice',
   'Industrial Fabricator',
   'Helper',
+] as const;
+
+export const OFFICE_ROLES = [
+  'Project Manager',
+  'Assistant PM',
+  'Project Coordinator',
+  'Project Engineer',
+  'Safety Manager',
+  'BIM Lead',
+  'BIM Manager',
+  'Estimator',
+  'Accounting',
+  'Administrative',
 ] as const;
 
 export const ASSIGNMENT_TRADES = ['Pipefitter', 'Plumber', 'Sheet Metal', 'Metal Trades', 'HVAC Service'] as const;

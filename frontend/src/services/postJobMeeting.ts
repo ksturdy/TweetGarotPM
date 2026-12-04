@@ -31,6 +31,7 @@ export interface PostJobTeamMember {
   email: string | null;
   mobile_phone: string | null;
   job_title: string | null;
+  emp_id: number | null;
 }
 
 export interface PostJobContact {
@@ -78,8 +79,22 @@ export interface PostTeamMemberReview {
   id: string;
   name: string;
   role: string;
+  trade?: string;
+  employee_id?: number;
   rating?: 1 | 2 | 3 | 4 | 5;
   notes?: string;
+}
+
+export interface EmployeePostJobRating {
+  project_id: number;
+  project_name: string;
+  project_number: string | null;
+  meeting_date: string | null;
+  status: string;
+  role: string;
+  member_name: string;
+  rating: string | null;
+  notes: string | null;
 }
 
 export interface PostTeamPerformance {
@@ -95,9 +110,16 @@ export interface AdditionalContact {
   email?: string;
 }
 
+export interface ContactReview {
+  key: string;
+  rating?: 1 | 2 | 3 | 4 | 5;
+  notes?: string;
+}
+
 export interface PostContactSummary {
   notes?: string;
   additional_contacts?: AdditionalContact[];
+  contact_reviews?: ContactReview[];
 }
 
 export interface PostFinancials {
@@ -156,6 +178,35 @@ export interface PostLessonsLearned {
   recommendations?: string;
 }
 
+export interface PostCaseStudy {
+  title?: string;
+  subtitle?: string;
+  executive_summary?: string;
+  challenge?: string;
+  solution?: string;
+  results?: string;
+  market?: string;
+  project_size?: string;
+  construction_type?: string[];
+  services_provided?: string[];
+  cost_savings?: number;
+  timeline_improvement_days?: number;
+  quality_score?: number;
+}
+
+export interface PostJobMeetingImage {
+  id: number;
+  file_name: string;
+  file_path: string;
+  file_size: number | null;
+  file_type: string | null;
+  caption: string | null;
+  display_order: number;
+  is_hero_image: boolean;
+  image_url?: string;
+  uploaded_at: string;
+}
+
 export interface PostJobMeeting {
   id?: number;
   project_id?: number;
@@ -169,6 +220,7 @@ export interface PostJobMeeting {
   gain_fade: PostGainFade;
   risks_outcomes: PostRisksOutcomes;
   lessons_learned: PostLessonsLearned;
+  case_study: PostCaseStudy;
 }
 
 export type PostJobSection = keyof Omit<PostJobMeeting, 'id' | 'project_id' | 'meeting_date' | 'status'>;
@@ -182,6 +234,7 @@ const EMPTY_MEETING: PostJobMeeting = {
   gain_fade: {},
   risks_outcomes: {},
   lessons_learned: {},
+  case_study: {},
 };
 
 export const postJobMeetingApi = {
@@ -206,6 +259,36 @@ export const postJobMeetingApi = {
       status,
     });
     return { ...EMPTY_MEETING, ...data };
+  },
+
+  async getRatingsByEmployee(employeeId: number): Promise<EmployeePostJobRating[]> {
+    const { data } = await api.get(`/post-job-meeting/employee/${employeeId}/ratings`);
+    return data;
+  },
+
+  async getImages(projectId: number): Promise<PostJobMeetingImage[]> {
+    const { data } = await api.get(`/post-job-meeting/project/${projectId}/images`);
+    return data;
+  },
+
+  async uploadImage(projectId: number, file: File, caption?: string, isHero?: boolean): Promise<PostJobMeetingImage> {
+    const form = new FormData();
+    form.append('file', file);
+    if (caption) form.append('caption', caption);
+    if (isHero) form.append('is_hero_image', 'true');
+    const { data } = await api.post(`/post-job-meeting/project/${projectId}/images`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data;
+  },
+
+  async updateImage(projectId: number, imageId: number, patch: { caption?: string; is_hero_image?: boolean }): Promise<PostJobMeetingImage> {
+    const { data } = await api.patch(`/post-job-meeting/project/${projectId}/images/${imageId}`, patch);
+    return data;
+  },
+
+  async deleteImage(projectId: number, imageId: number): Promise<void> {
+    await api.delete(`/post-job-meeting/project/${projectId}/images/${imageId}`);
   },
 
   async downloadPdf(projectId: number, projectName?: string): Promise<void> {

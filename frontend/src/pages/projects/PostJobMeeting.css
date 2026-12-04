@@ -4,6 +4,36 @@
   margin: 0 auto;
 }
 
+.pjm-complete-errors {
+  display: none;
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 4px;
+  background: #1e293b;
+  color: #fff;
+  font-size: 0.7rem;
+  border-radius: 6px;
+  padding: 6px 10px;
+  white-space: nowrap;
+  z-index: 100;
+  line-height: 1.6;
+  pointer-events: none;
+}
+
+.pjm-complete-errors::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  right: 12px;
+  border: 5px solid transparent;
+  border-bottom-color: #1e293b;
+}
+
+div:hover > .pjm-complete-errors {
+  display: block;
+}
+
 .pjm-header {
   display: flex;
   align-items: flex-start;

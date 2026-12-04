@@ -9,6 +9,7 @@ const SECTIONS = [
   'gain_fade',
   'risks_outcomes',
   'lessons_learned',
+  'case_study',
 ];
 
 const PostJobMeeting = {
@@ -33,6 +34,35 @@ const PostJobMeeting = {
       [tenantId, projectId, JSON.stringify(data)]
     );
     return result.rows[0];
+  },
+
+  async getRatingsByEmployee(employeeId, tenantId) {
+    const result = await pool.query(
+      `SELECT
+         pjm.project_id,
+         p.name  AS project_name,
+         p.number AS project_number,
+         pjm.meeting_date,
+         pjm.status,
+         member->>'role'   AS role,
+         member->>'name'   AS member_name,
+         member->>'rating' AS rating,
+         member->>'notes'  AS notes
+       FROM post_job_meeting pjm
+       JOIN projects p ON p.id = pjm.project_id
+       JOIN employees e ON e.id = $2
+       JOIN LATERAL jsonb_array_elements(pjm.team_performance->'members') AS member ON true
+       WHERE pjm.tenant_id = $1
+         AND (
+           (member->>'employee_id') IS NOT NULL
+             AND (member->>'employee_id')::integer = $2
+           OR
+           member->>'name' = e.first_name || ' ' || e.last_name
+         )
+       ORDER BY pjm.meeting_date DESC NULLS LAST, p.name`,
+      [tenantId, employeeId]
+    );
+    return result.rows;
   },
 
   async setMeetingDate(projectId, tenantId, meetingDate, status) {

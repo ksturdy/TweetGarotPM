@@ -6,6 +6,14 @@ const Project = require('../models/Project');
 const db = require('../config/database');
 const { fetchLogoBase64 } = require('../utils/logoFetcher');
 const { generatePostJobMeetingPdfBuffer } = require('../utils/postJobMeetingPdfBuffer');
+const { createUploadMiddleware } = require('../middleware/uploadHandler');
+const { getFileInfo, deleteFile, getFileUrl } = require('../utils/fileStorage');
+
+const pjmImageUpload = createUploadMiddleware({
+  destination: 'uploads/post-job-meeting',
+  allowedTypes: ['image/jpeg', 'image/png', 'image/webp'],
+  maxSize: 15 * 1024 * 1024, // 15MB
+});
 
 const router = express.Router();
 
@@ -55,7 +63,7 @@ router.get('/project/:projectId/snapshot', verifyProject, async (req, res, next)
         [projectId, tid]
       ),
       db.query(
-        `SELECT role, trade, first_name, last_name, email, mobile_phone, job_title
+        `SELECT role, trade, first_name, last_name, email, mobile_phone, job_title, emp_id
          FROM (
            -- Project Manager from projects table (always first)
            SELECT 'Project Manager' AS role, NULL AS trade,
@@ -172,6 +180,7 @@ router.get('/project/:projectId', verifyProject, async (req, res, next) => {
       gain_fade: {},
       risks_outcomes: {},
       lessons_learned: {},
+      case_study: {},
     });
   } catch (err) {
     next(err);
@@ -187,6 +196,24 @@ router.put('/project/:projectId/section/:section', verifyProject, async (req, re
       req.params.section,
       req.body
     );
+
+    // Write back trade/role to project_assignments for any member where the assignment
+    // has those fields unset — so the labor module stays in sync.
+    if (req.params.section === 'team_performance') {
+      const members = req.body.members || [];
+      const writeable = members.filter(m => m.employee_id && (m.trade || m.role));
+      for (const m of writeable) {
+        await db.query(
+          `UPDATE project_assignments
+           SET
+             trade = CASE WHEN trade IS NULL AND $1 <> '' THEN $1 ELSE trade END,
+             role  = CASE WHEN role  IS NULL AND $2 <> '' THEN $2 ELSE role  END
+           WHERE project_id = $3 AND employee_id = $4 AND tenant_id = $5`,
+          [m.trade || '', m.role || '', req.params.projectId, m.employee_id, req.tenantId]
+        );
+      }
+    }
+
     res.json(meeting);
   } catch (err) {
     if (err.message.startsWith('Invalid section')) {
@@ -218,7 +245,7 @@ router.get('/project/:projectId/pdf-download', verifyProject, async (req, res, n
     const { projectId } = req.params;
     const tid = req.tenantId;
 
-    const [meeting, snapshotContract, snapshotCost, snapshotTeam, snapshotContacts, snapshotGainFadeNotes, logoBase64] = await Promise.all([
+    const [meeting, snapshotContract, snapshotCost, snapshotTeam, snapshotContacts, snapshotGainFadeNotes, pjmImagesResult, logoBase64] = await Promise.all([
       PostJobMeeting.getByProjectId(projectId, tid),
       db.query(
         `SELECT contract_number, contract_amount, projected_revenue, earned_revenue,
@@ -270,6 +297,13 @@ router.get('/project/:projectId/pdf-download', verifyProject, async (req, res, n
          ORDER BY created_at DESC`,
         [projectId, tid]
       ),
+      db.query(
+        `SELECT id, file_path, file_name, caption, is_hero_image, display_order
+         FROM post_job_meeting_images
+         WHERE project_id = $1 AND tenant_id = $2
+         ORDER BY display_order, uploaded_at`,
+        [projectId, tid]
+      ),
       fetchLogoBase64(tid),
     ]);
 
@@ -293,6 +327,11 @@ router.get('/project/:projectId/pdf-download', verifyProject, async (req, res, n
       recognized_in_financials: r.recognized_in_financials,
     }));
 
+    const pjmImages = await Promise.all(pjmImagesResult.rows.map(async r => ({
+      ...r,
+      image_url: await getFileUrl(r.file_path),
+    })));
+
     const pdfBuffer = await generatePostJobMeetingPdfBuffer(
       {
         project: req.project,
@@ -302,6 +341,7 @@ router.get('/project/:projectId/pdf-download', verifyProject, async (req, res, n
         team: snapshotTeam.rows,
         contacts: snapshotContacts.rows,
         gainFadeNotes,
+        pjmImages,
       },
       logoBase64
     );
@@ -310,6 +350,89 @@ router.get('/project/:projectId/pdf-download', verifyProject, async (req, res, n
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="PostJob-${safeName}.pdf"`);
     res.send(pdfBuffer);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/post-job-meeting/project/:projectId/images
+router.get('/project/:projectId/images', verifyProject, async (req, res, next) => {
+  try {
+    const result = await db.query(
+      `SELECT id, file_name, file_path, file_size, file_type, caption, display_order, is_hero_image, uploaded_at
+       FROM post_job_meeting_images
+       WHERE project_id = $1 AND tenant_id = $2
+       ORDER BY display_order, uploaded_at`,
+      [req.params.projectId, req.tenantId]
+    );
+    const rows = await Promise.all(result.rows.map(async r => ({ ...r, image_url: await getFileUrl(r.file_path) })));
+    res.json(rows);
+  } catch (err) { next(err); }
+});
+
+// POST /api/post-job-meeting/project/:projectId/images
+router.post('/project/:projectId/images', verifyProject, pjmImageUpload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    const fileInfo = getFileInfo(req.file);
+    const { caption, is_hero_image } = req.body;
+
+    const countResult = await db.query(
+      'SELECT COUNT(*) FROM post_job_meeting_images WHERE project_id = $1 AND tenant_id = $2',
+      [req.params.projectId, req.tenantId]
+    );
+    const displayOrder = parseInt(countResult.rows[0].count, 10);
+
+    const result = await db.query(
+      `INSERT INTO post_job_meeting_images
+         (tenant_id, project_id, file_name, file_path, file_size, file_type, caption, display_order, is_hero_image, uploaded_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING *`,
+      [req.tenantId, req.params.projectId, fileInfo.fileName, fileInfo.filePath,
+       fileInfo.fileSize, fileInfo.fileType, caption || null,
+       displayOrder, is_hero_image === 'true', req.user.id]
+    );
+    res.json({ ...result.rows[0], image_url: await getFileUrl(result.rows[0].file_path) });
+  } catch (err) { next(err); }
+});
+
+// PATCH /api/post-job-meeting/project/:projectId/images/:imageId
+router.patch('/project/:projectId/images/:imageId', verifyProject, async (req, res, next) => {
+  try {
+    const { caption, is_hero_image, display_order } = req.body;
+    const result = await db.query(
+      `UPDATE post_job_meeting_images
+       SET caption = COALESCE($1, caption),
+           is_hero_image = COALESCE($2, is_hero_image),
+           display_order = COALESCE($3, display_order)
+       WHERE id = $4 AND project_id = $5 AND tenant_id = $6
+       RETURNING *`,
+      [caption ?? null, is_hero_image ?? null, display_order ?? null,
+       req.params.imageId, req.params.projectId, req.tenantId]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Image not found' });
+    res.json({ ...result.rows[0], image_url: await getFileUrl(result.rows[0].file_path) });
+  } catch (err) { next(err); }
+});
+
+// DELETE /api/post-job-meeting/project/:projectId/images/:imageId
+router.delete('/project/:projectId/images/:imageId', verifyProject, async (req, res, next) => {
+  try {
+    const result = await db.query(
+      'DELETE FROM post_job_meeting_images WHERE id = $1 AND project_id = $2 AND tenant_id = $3 RETURNING file_path',
+      [req.params.imageId, req.params.projectId, req.tenantId]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Image not found' });
+    await deleteFile(result.rows[0].file_path).catch(() => {});
+    res.json({ success: true });
+  } catch (err) { next(err); }
+});
+
+// GET /api/post-job-meeting/employee/:employeeId/ratings
+router.get('/employee/:employeeId/ratings', async (req, res, next) => {
+  try {
+    const ratings = await PostJobMeeting.getRatingsByEmployee(req.params.employeeId, req.tenantId);
+    res.json(ratings);
   } catch (err) {
     next(err);
   }
