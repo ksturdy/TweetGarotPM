@@ -402,6 +402,7 @@ const CostDatabase: React.FC = () => {
   const activeFilterCount = useMemo(() => {
     let n = 0;
     if (filters.status?.length) n++;
+    if (filters.cost_type != null) n++;
     if (filters.department?.length) n++;
     if (filters.market?.length) n++;
     if (filters.manager_id?.length) n++;
@@ -524,6 +525,19 @@ const CostDatabase: React.FC = () => {
                 <Chip key={s} active={filters.status?.includes(s) ?? false}
                   onClick={() => toggleListFilter('status', s)}>
                   {s}
+                </Chip>
+              ))}
+            </div>
+          </div>
+
+          {/* Cost Type */}
+          <div style={{ flex: '1 1 320px' }}>
+            <Label>Cost Type</Label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
+              {[1, 2, 3, 4, 5, 6].map(ct => (
+                <Chip key={ct} active={filters.cost_type === ct}
+                  onClick={() => setFilter('cost_type', filters.cost_type === ct ? undefined : ct)}>
+                  {COST_TYPE_LABELS[ct]}
                 </Chip>
               ))}
             </div>
