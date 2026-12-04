@@ -102,6 +102,14 @@ router.get('/project/:projectId/snapshot', verifyProject, async (req, res, next)
     const contract = contractResult.rows[0] || null;
     const vistaLinked = !!contract;
 
+    // Apply project-level override to original margin (same logic as weeklySnapshots.js)
+    if (contract) {
+      const proj = req.project;
+      if (proj.override_original_estimated_margin_pct != null) {
+        contract.original_estimated_margin_pct = proj.override_original_estimated_margin_pct;
+      }
+    }
+
     const costByType = costResult.rows.map(r => ({
       cost_type: r.cost_type,
       label: COST_TYPE_LABELS[r.cost_type] || `Type ${r.cost_type}`,
@@ -266,6 +274,10 @@ router.get('/project/:projectId/pdf-download', verifyProject, async (req, res, n
     ]);
 
     const contract = snapshotContract.rows[0] || null;
+    // Apply project-level override to original margin (same logic as snapshot route)
+    if (contract && req.project.override_original_estimated_margin_pct != null) {
+      contract.original_estimated_margin_pct = req.project.override_original_estimated_margin_pct;
+    }
     const costByType = snapshotCost.rows.map(r => ({
       cost_type: r.cost_type,
       label: COST_TYPE_LABELS[r.cost_type] || `Type ${r.cost_type}`,

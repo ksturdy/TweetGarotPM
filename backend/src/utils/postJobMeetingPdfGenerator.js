@@ -58,7 +58,7 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
   const lessons = meeting.lessons_learned || {};
 
   const logoImg = logoBase64
-    ? `<img src="data:image/png;base64,${logoBase64}" style="height:40px;object-fit:contain;" alt="Logo">`
+    ? `<img src="${logoBase64}" style="height:40px;object-fit:contain;" alt="Logo">`
     : '<span style="font-size:18px;font-weight:700;color:#1e3a5f;">Tweet Garot</span>';
 
   const totalEst = costByType.reduce((s, r) => s + (r.est_cost || 0), 0);
