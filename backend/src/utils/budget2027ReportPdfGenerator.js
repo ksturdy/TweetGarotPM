@@ -22,12 +22,19 @@ function fmtMoneyShort(v) {
   return `$${Math.round(n)}`;
 }
 
-// ── SVG stacked bar chart ────────────────────────────────────────────────────
+// ── SVG chart helpers ────────────────────────────────────────────────────────
 
-function buildChartSvg(data) {
+function pickNiceMax(maxVal, ticks = 5) {
+  const steps = [1e5, 2e5, 5e5, 1e6, 2e6, 4e6, 5e6, 1e7, 2e7, 5e7, 1e8, 2e8, 5e8];
+  const step = steps.find(s => Math.ceil(maxVal / s) <= ticks) || steps[steps.length - 1];
+  return Math.ceil(maxVal / step) * step || 1;
+}
+
+// Monthly stacked bar chart: Secured+Awarded stacked, Pursuits as separate column
+function buildMonthlyChartSvg(data) {
   const { columns, secured, awarded, pursuits } = data;
-  const W = 940, H = 270;
-  const padL = 62, padR = 16, padT = 12, padB = 58;
+  const W = 650, H = 265;
+  const padL = 55, padR = 10, padT = 12, padB = 55;
   const cW = W - padL - padR;
   const cH = H - padT - padB;
 
@@ -38,57 +45,104 @@ function buildChartSvg(data) {
     pur: pursuits[c.key] || 0,
   }));
 
-  const maxStack = Math.max(...months.map(m => Math.max(m.sec + m.awd, m.pur)), 1);
-  const niceMax = Math.ceil(maxStack / 1e6) * 1e6 || Math.ceil(maxStack / 1e5) * 1e5 || 1;
+  const maxVal = Math.max(...months.map(m => Math.max(m.sec + m.awd, m.pur)), 1);
+  const niceMax = pickNiceMax(maxVal);
 
-  const barW = Math.floor(cW / months.length) - 4;
-  const gap = Math.floor((cW - barW * months.length) / (months.length + 1));
+  const n = months.length;
+  const groupW = cW / n;
+  const barW = Math.floor(groupW * 0.38);
+  const innerGap = 3;
+  const outerPad = (groupW - 2 * barW - innerGap) / 2;
 
-  function yPos(v) { return padT + cH - (v / niceMax) * cH; }
-  function barH(v) { return (v / niceMax) * cH; }
+  function yPos(v) { return padT + cH - Math.round((v / niceMax) * cH); }
+  function bH(v) { return Math.round((v / niceMax) * cH); }
 
   const TICKS = 5;
-  let gridLines = '';
-  let axes = '';
+  let grid = '', yLabels = '';
   for (let i = 0; i <= TICKS; i++) {
     const v = (niceMax / TICKS) * i;
     const y = yPos(v);
-    gridLines += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#E2E8F0" stroke-width="1"/>`;
-    axes += `<text x="${padL - 4}" y="${y + 3}" text-anchor="end" font-size="8" fill="#94A3B8">${fmtMoneyShort(v)}</text>`;
+    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#E2E8F0" stroke-width="1"/>`;
+    yLabels += `<text x="${padL - 4}" y="${y + 3}" text-anchor="end" font-size="7.5" fill="#94A3B8">${fmtMoneyShort(v)}</text>`;
   }
 
   let bars = '';
   months.forEach((m, i) => {
-    const x = padL + gap + i * (barW + gap);
-    const secH = barH(m.sec);
-    const awdH = barH(m.awd);
-    const purH = barH(m.pur);
-    const combinedH = secH + awdH;
+    const gx = Math.round(padL + i * groupW + outerPad);
+    const secH = bH(m.sec);
+    const awdH = bH(m.awd);
+    const purH = bH(m.pur);
 
-    // Committed stack (secured + awarded)
-    if (awdH > 0) bars += `<rect x="${x}" y="${yPos(m.awd)}" width="${barW}" height="${awdH}" fill="#10B981" rx="1"/>`;
-    if (secH > 0) bars += `<rect x="${x}" y="${yPos(m.sec + m.awd)}" width="${barW}" height="${secH}" fill="#2563EB" rx="1"/>`;
+    // Committed stack: Secured at bottom, Awarded on top
+    if (secH > 0) bars += `<rect x="${gx}" y="${yPos(m.sec)}" width="${barW}" height="${secH}" fill="#2563EB" rx="1"/>`;
+    if (awdH > 0) bars += `<rect x="${gx}" y="${yPos(m.sec + m.awd)}" width="${barW}" height="${awdH}" fill="#10B981" rx="1"/>`;
 
-    // Pursuits — side by side, slightly narrower
-    const purW = Math.max(2, Math.floor(barW * 0.45));
-    const purX = x + barW - purW;
-    if (purH > 0) bars += `<rect x="${purX}" y="${yPos(m.pur)}" width="${purW}" height="${purH}" fill="#F59E0B" opacity="0.85" rx="1"/>`;
+    // Pursuits — separate column to the right
+    const purX = gx + barW + innerGap;
+    if (purH > 0) bars += `<rect x="${purX}" y="${yPos(m.pur)}" width="${barW}" height="${purH}" fill="#F59E0B" rx="1"/>`;
 
-    // Month label
-    bars += `<text x="${x + barW / 2}" y="${padT + cH + 14}" text-anchor="middle" font-size="8" fill="#64748B">${esc(m.label)}</text>`;
+    // Month label centered on the two-bar group
+    const labelX = gx + barW + Math.round(innerGap / 2);
+    bars += `<text x="${labelX}" y="${padT + cH + 13}" text-anchor="middle" font-size="7.5" fill="#64748B">${esc(m.label)}</text>`;
   });
 
+  const ly = padT + cH + 32;
   const legend = `
-    <circle cx="${padL + 12}" cy="${padT + cH + 34}" r="5" fill="#2563EB"/>
-    <text x="${padL + 20}" y="${padT + cH + 38}" font-size="8" fill="#475569">Secured</text>
-    <circle cx="${padL + 80}" cy="${padT + cH + 34}" r="5" fill="#10B981"/>
-    <text x="${padL + 88}" y="${padT + cH + 38}" font-size="8" fill="#475569">Awarded</text>
-    <circle cx="${padL + 152}" cy="${padT + cH + 34}" r="5" fill="#F59E0B"/>
-    <text x="${padL + 160}" y="${padT + cH + 38}" font-size="8" fill="#475569">Weighted Pursuits</text>`;
+    <rect x="${padL}" y="${ly - 7}" width="10" height="10" fill="#2563EB" rx="2"/>
+    <text x="${padL + 13}" y="${ly + 2}" font-size="7.5" fill="#475569">Secured Revenue</text>
+    <rect x="${padL + 103}" y="${ly - 7}" width="10" height="10" fill="#10B981" rx="2"/>
+    <text x="${padL + 116}" y="${ly + 2}" font-size="7.5" fill="#475569">Awarded</text>
+    <rect x="${padL + 165}" y="${ly - 7}" width="10" height="10" fill="#F59E0B" rx="2"/>
+    <text x="${padL + 178}" y="${ly + 2}" font-size="7.5" fill="#475569">Weighted Pursuits</text>`;
 
-  return `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
-    ${gridLines}${axes}${bars}${legend}
-  </svg>`;
+  return `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">${grid}${yLabels}${bars}${legend}</svg>`;
+}
+
+// Annual revenue mix chart: single stacked bar with Secured + Awarded + Pursuits
+function buildMixChartSvg(secTotal, awdTotal, purTotal) {
+  const W = 340, H = 265;
+  const padL = 58, padR = 20, padT = 12, padB = 55;
+  const cW = W - padL - padR;
+  const cH = H - padT - padB;
+
+  const maxVal = secTotal + awdTotal + purTotal || 1;
+  const niceMax = pickNiceMax(maxVal);
+
+  function yPos(v) { return padT + cH - Math.round((v / niceMax) * cH); }
+  function bH(v) { return Math.round((v / niceMax) * cH); }
+
+  const TICKS = 5;
+  let grid = '', yLabels = '';
+  for (let i = 0; i <= TICKS; i++) {
+    const v = (niceMax / TICKS) * i;
+    const y = yPos(v);
+    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#E2E8F0" stroke-width="1"/>`;
+    yLabels += `<text x="${padL - 4}" y="${y + 3}" text-anchor="end" font-size="7.5" fill="#94A3B8">${fmtMoneyShort(v)}</text>`;
+  }
+
+  const barW = Math.floor(cW * 0.55);
+  const barX = Math.round(padL + (cW - barW) / 2);
+  const secH = bH(secTotal);
+  const awdH = bH(awdTotal);
+  const purH = bH(purTotal);
+
+  let bars = '';
+  if (secH > 0) bars += `<rect x="${barX}" y="${yPos(secTotal)}" width="${barW}" height="${secH}" fill="#2563EB" rx="2"/>`;
+  if (awdH > 0) bars += `<rect x="${barX}" y="${yPos(secTotal + awdTotal)}" width="${barW}" height="${awdH}" fill="#10B981" rx="2"/>`;
+  if (purH > 0) bars += `<rect x="${barX}" y="${yPos(secTotal + awdTotal + purTotal)}" width="${barW}" height="${purH}" fill="#F59E0B" opacity="0.55" rx="2"/>`;
+
+  const xLabel = `<text x="${Math.round(padL + cW / 2)}" y="${padT + cH + 13}" text-anchor="middle" font-size="7.5" fill="#64748B">2027 Full Year</text>`;
+
+  const ly = padT + cH + 28;
+  const legend = `
+    <rect x="${padL}" y="${ly - 6}" width="8" height="8" fill="#2563EB" rx="1"/>
+    <text x="${padL + 11}" y="${ly + 2}" font-size="7" fill="#475569">Secured Revenue</text>
+    <rect x="${padL + 97}" y="${ly - 6}" width="8" height="8" fill="#10B981" rx="1"/>
+    <text x="${padL + 108}" y="${ly + 2}" font-size="7" fill="#475569">Awarded</text>
+    <rect x="${padL}" y="${ly + 11}" width="8" height="8" fill="#F59E0B" opacity="0.55" rx="1"/>
+    <text x="${padL + 11}" y="${ly + 21}" font-size="7" fill="#475569">Weighted Pursuits</text>`;
+
+  return `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">${grid}${yLabels}${bars}${xLabel}${legend}</svg>`;
 }
 
 // ── HTML template ────────────────────────────────────────────────────────────
@@ -107,7 +161,8 @@ function buildHtml(data, filters) {
   const purTotal = sum(pursuits);
   const combinedTotal = secTotal + awdTotal;
 
-  const chartSvg = buildChartSvg(data);
+  const monthlyChartSvg = buildMonthlyChartSvg(data);
+  const mixChartSvg = buildMixChartSvg(secTotal, awdTotal, purTotal);
 
   function summaryRow(label, byMonth, bg, color, bold = false) {
     const vals = columns.map(c => fmtMoney(byMonth[c.key] || 0));
@@ -246,8 +301,19 @@ function buildHtml(data, filters) {
   </div>
 </div>
 
-<!-- Chart -->
-<div style="margin-bottom:14px">${chartSvg}</div>
+<!-- Charts side by side -->
+<div style="display:flex;gap:14px;margin-bottom:14px;align-items:flex-start">
+  <div>
+    <div style="font-size:8px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:3px">Revenue by Month — 2027</div>
+    ${monthlyChartSvg}
+    <div style="font-size:7px;color:#94a3b8;margin-top:2px">Secured and Awarded stacked. Pursuits are probability-weighted.</div>
+  </div>
+  <div>
+    <div style="font-size:8px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:3px">2027 Revenue Mix</div>
+    ${mixChartSvg}
+    <div style="font-size:7px;color:#94a3b8;margin-top:2px">Annual totals stacked.</div>
+  </div>
+</div>
 
 <!-- Summary table -->
 <table style="font-size:9px">
