@@ -109,6 +109,8 @@ export interface ProjectRow {
   total_sqft: number | null;
   scopes: string[];
   cost_per_sqft: number | null;
+  phases: string[];
+  phase_descriptions: string[];
 }
 
 function toParams(filters: CostDbFilters): Record<string, string> {
