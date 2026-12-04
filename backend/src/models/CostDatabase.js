@@ -411,16 +411,7 @@ const CostDatabase = {
 
   // List of projects matching filters (for the "Source Projects" tab).
   async getProjects(tenantId, filters) {
-    const { whereSql, params, nextParamIndex } = buildProjectFilter(tenantId, filters);
-    let i = nextParamIndex;
-
-    let costTypeCond = '';
-    if (filters.costType != null) {
-      costTypeCond = ` AND pc2.cost_type = $${i}`;
-      params.push(filters.costType);
-      i++;
-    }
-
+    const { whereSql, params } = buildProjectFilter(tenantId, filters);
     const sql = `${projectFilterCte(whereSql)}
       SELECT fp.id, fp.number, fp.name, fp.status,
              fp.department_number, fp.department_name, fp.market,
@@ -433,9 +424,7 @@ const CostDatabase = {
              CASE WHEN pcm.total_sqft > 0
                THEN COALESCE(pc_sum.jtd_cost, 0) / pcm.total_sqft
                ELSE NULL
-             END AS cost_per_sqft,
-             COALESCE(pc_phases.phases, '{}') AS phases,
-             COALESCE(pc_phases.phase_descriptions, '{}') AS phase_descriptions
+             END AS cost_per_sqft
       FROM fp
       LEFT JOIN LATERAL (
         SELECT COALESCE(SUM(pc.jtd_cost), 0) AS jtd_cost,
@@ -443,15 +432,6 @@ const CostDatabase = {
         FROM vp_phase_codes pc
         WHERE ${PHASE_JOIN}
       ) pc_sum ON true
-      LEFT JOIN LATERAL (
-        SELECT ARRAY_AGG(ph ORDER BY ph) AS phases,
-               ARRAY_AGG(pd ORDER BY ph) AS phase_descriptions
-        FROM (
-          SELECT DISTINCT pc2.phase AS ph, pc2.phase_description AS pd
-          FROM vp_phase_codes pc2
-          WHERE pc2.tenant_id = $1 AND pc2.linked_project_id = fp.id${costTypeCond}
-        ) x
-      ) pc_phases ON true
       LEFT JOIN project_cost_models pcm ON pcm.project_id = fp.id
       ORDER BY fp.number`;
     const { rows } = await runWithTimeout(sql, params);
@@ -473,8 +453,6 @@ const CostDatabase = {
       total_sqft: r.total_sqft != null ? parseInt(r.total_sqft, 10) : null,
       scopes: Array.isArray(r.scopes) ? r.scopes : [],
       cost_per_sqft: r.cost_per_sqft != null ? parseFloat(r.cost_per_sqft) : null,
-      phases: Array.isArray(r.phases) ? r.phases : [],
-      phase_descriptions: Array.isArray(r.phase_descriptions) ? r.phase_descriptions.map(d => d || '') : [],
     }));
   },
 

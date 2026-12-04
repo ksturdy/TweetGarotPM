@@ -1690,7 +1690,7 @@ const CurrencyInput: React.FC<{
 };
 
 // Source-projects table with per-row exclude checkboxes, inline sqft editing, and scopes popup.
-type ProjSortKey = 'number' | 'name' | 'status' | 'department_number' |
+type ProjSortKey = 'number' | 'name' | 'status' | 'department_number' | 'market' |
   'start_date' | 'end_date' | 'contract_value' | 'phase_est_cost' | 'phase_jtd_cost' |
   'total_sqft' | 'cost_per_sqft' | 'pct';
 
@@ -1765,15 +1765,6 @@ const SourceProjectsTable: React.FC<{
     return s + (p.phase_jtd_cost > 0 ? p.phase_jtd_cost : (p.contract_value || 0));
   }, 0);
 
-  const includedProjects = projects.filter(p => !excluded.has(p.id));
-  const totals = {
-    contract_value: includedProjects.reduce((s, p) => s + (p.contract_value || 0), 0),
-    phase_est_cost: includedProjects.reduce((s, p) => s + p.phase_est_cost, 0),
-    phase_jtd_cost: includedProjects.reduce((s, p) => s + p.phase_jtd_cost, 0),
-    total_sqft: includedProjects.reduce((s, p) => s + (p.total_sqft || 0), 0),
-  };
-  const totalCostPerSqft = totals.total_sqft > 0 ? totals.phase_jtd_cost / totals.total_sqft : null;
-
   const sortedProjects = [...projects].sort((a, b) => {
     const { key, dir } = sort;
     let av: string | number | null | undefined;
@@ -1811,10 +1802,9 @@ const SourceProjectsTable: React.FC<{
           <ProjSortTh k="name" align="left">Name</ProjSortTh>
           <ProjSortTh k="status" align="left">Status</ProjSortTh>
           <ProjSortTh k="department_number" align="left">Dept</ProjSortTh>
+          <ProjSortTh k="market" align="left">Market</ProjSortTh>
           <ProjSortTh k="start_date" align="left">Start</ProjSortTh>
           <ProjSortTh k="end_date" align="left">End</ProjSortTh>
-          <Th align="left">Phase</Th>
-          <Th align="left">Phase Description</Th>
           <ProjSortTh k="contract_value">Contract</ProjSortTh>
           <ProjSortTh k="phase_est_cost">Phase Est</ProjSortTh>
           <ProjSortTh k="phase_jtd_cost">Phase JTD</ProjSortTh>
@@ -1846,26 +1836,9 @@ const SourceProjectsTable: React.FC<{
                 <Td>{p.name}</Td>
                 <Td>{p.status}</Td>
                 <Td>{p.department_number || '-'}</Td>
+                <Td>{p.market || '-'}</Td>
                 <Td>{p.start_date ? new Date(p.start_date).toLocaleDateString() : '-'}</Td>
                 <Td>{p.end_date ? new Date(p.end_date).toLocaleDateString() : '-'}</Td>
-                <td style={{ padding: '0.4rem 0.5rem', maxWidth: '140px' }}>
-                  {p.phases.length ? (
-                    <div style={{ maxHeight: '56px', overflowY: 'auto' }} title={p.phases.join('\n')}>
-                      {p.phases.map(ph => (
-                        <div key={ph} style={{ fontFamily: 'monospace', fontWeight: 600, fontSize: '0.72rem', color: '#1e293b', lineHeight: 1.6 }}>{ph}</div>
-                      ))}
-                    </div>
-                  ) : <span style={{ color: '#94a3b8' }}>—</span>}
-                </td>
-                <td style={{ padding: '0.4rem 0.5rem', maxWidth: '220px' }}>
-                  {p.phase_descriptions.filter(Boolean).length ? (
-                    <div style={{ maxHeight: '56px', overflowY: 'auto' }} title={p.phase_descriptions.join('\n')}>
-                      {p.phase_descriptions.map((d, idx) => (
-                        <div key={idx} style={{ fontSize: '0.72rem', color: '#475569', lineHeight: 1.6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d || '—'}</div>
-                      ))}
-                    </div>
-                  ) : <span style={{ color: '#94a3b8' }}>—</span>}
-                </td>
                 <Td align="right">{fmt(p.contract_value)}</Td>
                 <Td align="right">{fmt(p.phase_est_cost)}</Td>
                 <Td align="right">{fmt(p.phase_jtd_cost)}</Td>
@@ -1950,24 +1923,6 @@ const SourceProjectsTable: React.FC<{
             );
           })}
         </tbody>
-        <tfoot>
-          <tr style={{ background: '#f8fafc', borderTop: '2px solid #e2e8f0' }}>
-            <td />
-            <td colSpan={2} style={{ padding: '0.45rem 0.5rem', fontSize: '0.72rem', fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-              Totals ({includedProjects.length} projects)
-            </td>
-            <td /><td /><td /><td />
-            <td /><td />
-            <td style={{ textAlign: 'right', padding: '0.45rem 0.5rem', fontSize: '0.78rem', fontWeight: 700, color: '#1e293b' }}>{fmt(totals.contract_value)}</td>
-            <td style={{ textAlign: 'right', padding: '0.45rem 0.5rem', fontSize: '0.78rem', fontWeight: 700, color: '#1e293b' }}>{fmt(totals.phase_est_cost)}</td>
-            <td style={{ textAlign: 'right', padding: '0.45rem 0.5rem', fontSize: '0.78rem', fontWeight: 700, color: '#1e293b' }}>{fmt(totals.phase_jtd_cost)}</td>
-            <td style={{ textAlign: 'right', padding: '0.45rem 0.5rem', fontSize: '0.78rem', fontWeight: 700, color: '#1e293b' }}>{totals.total_sqft > 0 ? fmtNum(totals.total_sqft) : '—'}</td>
-            <td style={{ textAlign: 'right', padding: '0.45rem 0.5rem', fontSize: '0.78rem', fontWeight: 700, color: '#1e293b' }}>{totalCostPerSqft != null ? `$${totalCostPerSqft.toFixed(2)}` : '—'}</td>
-            {onScopesSave && <td />}
-            {onScopeMap && <td />}
-            <td style={{ textAlign: 'right', padding: '0.45rem 0.5rem', fontSize: '0.78rem', fontWeight: 700, color: '#3b82f6' }}>100%</td>
-          </tr>
-        </tfoot>
       </table>
       {scopesPopupId != null && scopesPopupPos && createPortal(
         <div
