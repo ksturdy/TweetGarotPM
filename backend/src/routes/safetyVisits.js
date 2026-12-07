@@ -147,7 +147,8 @@ router.delete('/:id', async (req, res, next) => {
 router.post('/series', verifyProjectOwnership, async (req, res, next) => {
   try {
     const { recurrence_rule, anchor_date, duration_days,
-            visit_type, assigned_to, travel_hours_ow, travel_notes, is_out_of_state } = req.body;
+            visit_type, assigned_to, travel_hours_ow, travel_notes, is_out_of_state,
+            existing_visit_id } = req.body;
 
     if (!anchor_date) return res.status(400).json({ error: 'anchor_date required' });
     if (!recurrence_rule) return res.status(400).json({ error: 'recurrence_rule required' });
@@ -168,6 +169,7 @@ router.post('/series', verifyProjectOwnership, async (req, res, next) => {
       travelNotes:    travel_notes || null,
       isOutOfState:   is_out_of_state || false,
       createdBy:      req.user.id,
+      existingVisitId: existing_visit_id ? parseInt(existing_visit_id) : null,
     });
     res.status(201).json(result);
   } catch (err) { next(err); }

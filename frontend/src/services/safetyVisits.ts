@@ -184,6 +184,7 @@ export const safetyVisitsApi = {
     travel_hours_ow?: number | null;
     travel_notes?: string | null;
     is_out_of_state?: boolean;
+    existing_visit_id?: number;
   }) => api.post<{ series: SafetyVisitSeries; visitIds: number[] }>('/safety-visits/series', data),
 
   updateSeries: (seriesId: number, data: {

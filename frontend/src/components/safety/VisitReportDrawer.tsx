@@ -191,6 +191,7 @@ export const VisitReportDrawer: React.FC<Props> = ({ visit, onClose, onSaved }) 
         travel_hours_ow: travelHours ? Number(travelHours) : null,
         travel_notes: travelNotes || null,
         is_out_of_state: isOutOfState,
+        existing_visit_id: visit!.id,
       });
       return;
     }

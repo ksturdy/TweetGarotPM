@@ -40,7 +40,7 @@ const SafetyVisit = {
   // Create a recurring series + generate all visit instances in a transaction
   async createSeries({ tenantId, projectId, visitType, assignedTo, travelHoursOw, travelNotes,
                         isOutOfState, frequency, occurrences, endByDate,
-                        recurrenceRule, anchorDate, durationDays, createdBy }) {
+                        recurrenceRule, anchorDate, durationDays, createdBy, existingVisitId }) {
     // Build a canonical rule object — prefer full recurrenceRule, fall back to legacy params
     const rule = recurrenceRule || {
       type: frequency === 'monthly' ? 'monthly' : 'weekly',
@@ -78,14 +78,36 @@ const SafetyVisit = {
       // Insert all visit rows, using incrementing numbers to avoid race conditions
       const baseNum = await this._getNextNumberClient(projectId, client);
       const visitIds = [];
-      for (let i = 0; i < dates.length; i++) {
+      let startIndex = 0;
+
+      // If converting an existing visit to a series, update it in-place as position 1
+      // rather than inserting a duplicate for the anchor date.
+      if (existingVisitId && dates.length > 0) {
+        const { scheduledDate, endDate } = dates[0];
+        await client.query(
+          `UPDATE safety_visits
+           SET series_id=$1, series_position=1,
+               visit_type=$2, assigned_to=$3, travel_hours_ow=$4,
+               travel_notes=$5, is_out_of_state=$6,
+               scheduled_date=$7, end_date=$8
+           WHERE id=$9 AND tenant_id=$10`,
+          [series.id, visitType || 'routine', assignedTo || null,
+           travelHoursOw || null, travelNotes || null, isOutOfState || false,
+           scheduledDate, endDate || null,
+           existingVisitId, tenantId]
+        );
+        visitIds.push(existingVisitId);
+        startIndex = 1;
+      }
+
+      for (let i = startIndex; i < dates.length; i++) {
         const { scheduledDate, endDate } = dates[i];
         const r = await client.query(
           `INSERT INTO safety_visits
              (tenant_id, project_id, number, visit_type, status, scheduled_date, end_date, assigned_to,
               travel_hours_ow, travel_notes, is_out_of_state, created_by, series_id, series_position)
            VALUES ($1,$2,$3,$4,'proposed',$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-          [tenantId, projectId, baseNum + i, visitType || 'routine',
+          [tenantId, projectId, baseNum + (i - startIndex), visitType || 'routine',
            scheduledDate, endDate || null, assignedTo || null,
            travelHoursOw || null, travelNotes || null, isOutOfState || false,
            createdBy, series.id, i + 1]
