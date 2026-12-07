@@ -111,7 +111,7 @@ export interface LaborByTrade {
   trade: string;
   est_hours: number;
   jtd_hours: number;
-  remaining_hours: number;
+  proj_hours: number;
 }
 
 export interface ProjectInfo {

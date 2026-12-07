@@ -435,7 +435,11 @@ const SafetyVisit = {
            END AS trade,
            COALESCE(SUM(pc.est_hours),  0)::float AS est_hours,
            COALESCE(SUM(pc.jtd_hours),  0)::float AS jtd_hours,
-           GREATEST(0, COALESCE(SUM(pc.est_hours - pc.jtd_hours), 0))::float AS remaining_hours
+           CASE
+             WHEN SUM(pc.jtd_cost) > 0
+             THEN GREATEST(0, ROUND((SUM(pc.projected_cost) * SUM(pc.jtd_hours) / SUM(pc.jtd_cost))::numeric, 1))::float
+             ELSE COALESCE(SUM(pc.est_hours), 0)::float
+           END AS proj_hours
          FROM vp_phase_codes pc
          WHERE pc.linked_project_id = $1 AND pc.tenant_id = $2
            AND pc.cost_type = 1

@@ -3,6 +3,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { safetyVisitsApi } from '../../services/safetyVisits';
 import type { SafetyVisit, VisitType, VisitStatus, RecurrenceRule, ProjectInfo } from '../../services/safetyVisits';
 import { safetyTeamApi } from '../../services/safetyTeamMembers';
+import { projectAssignmentsApi } from '../../services/projectAssignments';
+import type { ProjectAssignment } from '../../services/projectAssignments';
 import { SeriesScopeModal } from './SeriesScopeModal';
 import { RecurrenceModal } from './RecurrenceModal';
 import {
@@ -114,6 +116,13 @@ export const VisitReportDrawer: React.FC<Props> = ({ visit, onClose, onSaved }) 
     enabled: !!visit?.project_id,
     staleTime: 5 * 60 * 1000,
     retry: 1,
+  });
+
+  const { data: crew = [] } = useQuery<ProjectAssignment[]>({
+    queryKey: ['project-assignments', visit?.project_id],
+    queryFn: () => projectAssignmentsApi.getByProject(visit!.project_id),
+    enabled: !!visit?.project_id && tab === 'project_info',
+    staleTime: 5 * 60 * 1000,
   });
 
   useEffect(() => {
@@ -515,7 +524,7 @@ export const VisitReportDrawer: React.FC<Props> = ({ visit, onClose, onSaved }) 
           )}
 
           {tab === 'project_info' && (
-            <ProjectInfoTab info={projectInfo} isLoading={infoLoading} isError={infoError} />
+            <ProjectInfoTab info={projectInfo} isLoading={infoLoading} isError={infoError} crew={crew} />
           )}
 
           {tab === 'report' && (
@@ -677,10 +686,6 @@ function fmtShortDate(d: string | null | undefined): string {
 }
 
 function ProjectOverviewPanel({ info, isLoading, isError }: { info?: ProjectInfo; isLoading?: boolean; isError?: boolean }) {
-  const maxRemaining = info?.labor_by_trade?.length
-    ? Math.max(...info.labor_by_trade.map(t => t.remaining_hours), 1)
-    : 1;
-
   const pct = info?.percent_complete ?? 0;
   const pctColor = pct >= 90 ? '#10b981' : pct >= 50 ? '#3b82f6' : '#f97316';
 
@@ -740,39 +745,13 @@ function ProjectOverviewPanel({ info, isLoading, isError }: { info?: ProjectInfo
             </div>
           </div>
 
-          {/* Labor by trade */}
-          {info.labor_by_trade.length > 0 && (
-            <div>
-              <div style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '8px' }}>
-                Remaining Field Hours by Trade
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                {info.labor_by_trade.map(t => (
-                  <div key={t.trade} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '11px', color: '#374151', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.trade}</span>
-                    <div style={{ width: '90px', height: '4px', borderRadius: '2px', background: '#e5e7eb', overflow: 'hidden', flexShrink: 0 }}>
-                      <div style={{
-                        height: '100%',
-                        width: `${Math.min(100, (t.remaining_hours / maxRemaining) * 100)}%`,
-                        background: '#3b82f6',
-                        borderRadius: '2px',
-                      }} />
-                    </div>
-                    <span style={{ fontSize: '11px', fontWeight: 700, color: '#374151', width: '60px', textAlign: 'right', flexShrink: 0 }}>
-                      {Math.round(t.remaining_hours).toLocaleString()} hrs
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </>
       )}
     </div>
   );
 }
 
-function ProjectInfoTab({ info, isLoading, isError }: { info?: ProjectInfo; isLoading?: boolean; isError?: boolean }) {
+function ProjectInfoTab({ info, isLoading, isError, crew }: { info?: ProjectInfo; isLoading?: boolean; isError?: boolean; crew?: ProjectAssignment[] }) {
   if (isLoading) return <div style={{ fontSize: '13px', color: '#9ca3af', padding: '8px 0' }}>Loading…</div>;
   if (isError)   return <div style={{ fontSize: '13px', color: '#ef4444', padding: '8px 0' }}>Could not load project info.</div>;
   if (!info)     return null;
@@ -780,10 +759,12 @@ function ProjectInfoTab({ info, isLoading, isError }: { info?: ProjectInfo; isLo
   const pct = info.percent_complete ?? 0;
   const pctColor = pct >= 90 ? '#10b981' : pct >= 50 ? '#3b82f6' : '#f97316';
   const trades = info.labor_by_trade ?? [];
-  const totalEst  = trades.reduce((s, t) => s + t.est_hours, 0);
-  const totalJtd  = trades.reduce((s, t) => s + t.jtd_hours, 0);
-  const totalRem  = trades.reduce((s, t) => s + t.remaining_hours, 0);
-  const maxRem    = Math.max(...trades.map(t => t.remaining_hours), 1);
+  const withRem = trades.map(t => ({ ...t, remaining_hours: Math.max(0, t.proj_hours - t.jtd_hours) }));
+  const totalEst  = withRem.reduce((s, t) => s + t.est_hours, 0);
+  const totalJtd  = withRem.reduce((s, t) => s + t.jtd_hours, 0);
+  const totalProj = withRem.reduce((s, t) => s + t.proj_hours, 0);
+  const totalRem  = withRem.reduce((s, t) => s + t.remaining_hours, 0);
+  const maxRem    = Math.max(...withRem.map(t => t.remaining_hours), 1);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -818,6 +799,44 @@ function ProjectInfoTab({ info, isLoading, isError }: { info?: ProjectInfo; isLo
         </div>
       </div>
 
+      {/* Crew by trade group */}
+      {crew && crew.length > 0 && (() => {
+        const groups: Record<string, ProjectAssignment[]> = {};
+        crew.forEach(a => {
+          const key = a.trade || 'Other';
+          if (!groups[key]) groups[key] = [];
+          groups[key].push(a);
+        });
+        return (
+          <div>
+            <div style={{ fontSize: '11px', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
+              Project Crew
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {Object.entries(groups).sort(([a], [b]) => a.localeCompare(b)).map(([trade, members]) => (
+                <div key={trade}>
+                  <div style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '4px' }}>
+                    {trade} ({members.length})
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    {members.sort((a, b) => (a.last_name ?? '').localeCompare(b.last_name ?? '')).map(m => (
+                      <div key={m.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 8px', background: '#f9fafb', borderRadius: '4px' }}>
+                        <span style={{ fontSize: '12px', color: '#111827', fontWeight: 500 }}>
+                          {m.first_name} {m.last_name}
+                        </span>
+                        {m.role && (
+                          <span style={{ fontSize: '11px', color: '#6b7280' }}>{m.role}</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Remaining hours by description */}
       {trades.length > 0 ? (
         <div>
@@ -826,22 +845,24 @@ function ProjectInfoTab({ info, isLoading, isError }: { info?: ProjectInfo; isLo
           </div>
 
           {/* Header row */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 56px 56px 68px', gap: '0 8px', padding: '4px 10px', borderBottom: '2px solid #e5e7eb', marginBottom: '4px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 52px 52px 52px 68px', gap: '0 6px', padding: '4px 10px', borderBottom: '2px solid #e5e7eb', marginBottom: '4px' }}>
             <span style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase' }}>Description</span>
             <span style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textAlign: 'right', textTransform: 'uppercase' }}>Est</span>
             <span style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textAlign: 'right', textTransform: 'uppercase' }}>JTD</span>
+            <span style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textAlign: 'right', textTransform: 'uppercase' }}>Proj</span>
             <span style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textAlign: 'right', textTransform: 'uppercase' }}>Remaining</span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
-            {trades.map(t => {
+            {withRem.map(t => {
               const barPct = Math.min(100, (t.remaining_hours / maxRem) * 100);
               return (
                 <div key={t.trade} style={{ padding: '6px 10px', borderRadius: '5px', background: '#f9fafb' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 56px 56px 68px', gap: '0 8px', alignItems: 'center', marginBottom: '4px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 52px 52px 52px 68px', gap: '0 6px', alignItems: 'center', marginBottom: '4px' }}>
                     <span style={{ fontSize: '12px', color: '#111827', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.trade}</span>
                     <span style={{ fontSize: '11px', color: '#6b7280', textAlign: 'right' }}>{Math.round(t.est_hours).toLocaleString()}</span>
                     <span style={{ fontSize: '11px', color: '#6b7280', textAlign: 'right' }}>{Math.round(t.jtd_hours).toLocaleString()}</span>
+                    <span style={{ fontSize: '11px', color: '#6b7280', textAlign: 'right' }}>{Math.round(t.proj_hours).toLocaleString()}</span>
                     <span style={{ fontSize: '12px', fontWeight: 700, color: '#002356', textAlign: 'right' }}>{Math.round(t.remaining_hours).toLocaleString()}</span>
                   </div>
                   <div style={{ height: '3px', borderRadius: '2px', background: '#e5e7eb', overflow: 'hidden' }}>
@@ -853,10 +874,11 @@ function ProjectInfoTab({ info, isLoading, isError }: { info?: ProjectInfo; isLo
           </div>
 
           {/* Totals row */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 56px 56px 68px', gap: '0 8px', padding: '8px 10px', borderTop: '2px solid #e5e7eb', marginTop: '4px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 52px 52px 52px 68px', gap: '0 6px', padding: '8px 10px', borderTop: '2px solid #e5e7eb', marginTop: '4px' }}>
             <span style={{ fontSize: '11px', fontWeight: 700, color: '#374151' }}>Total</span>
             <span style={{ fontSize: '11px', fontWeight: 700, color: '#374151', textAlign: 'right' }}>{Math.round(totalEst).toLocaleString()}</span>
             <span style={{ fontSize: '11px', fontWeight: 700, color: '#374151', textAlign: 'right' }}>{Math.round(totalJtd).toLocaleString()}</span>
+            <span style={{ fontSize: '11px', fontWeight: 700, color: '#374151', textAlign: 'right' }}>{Math.round(totalProj).toLocaleString()}</span>
             <span style={{ fontSize: '12px', fontWeight: 700, color: '#002356', textAlign: 'right' }}>{Math.round(totalRem).toLocaleString()}</span>
           </div>
         </div>
