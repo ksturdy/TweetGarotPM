@@ -18,7 +18,7 @@ interface Props {
   onSaved: () => void;
 }
 
-type Tab = 'schedule' | 'report';
+type Tab = 'schedule' | 'project_info' | 'report';
 
 const STATUS_COLORS: Record<VisitStatus, { bg: string; color: string }> = {
   proposed:  { bg: '#f3f4f6', color: '#374151' },
@@ -331,24 +331,27 @@ export const VisitReportDrawer: React.FC<Props> = ({ visit, onClose, onSaved }) 
 
         {/* Tabs */}
         <div style={{ display: 'flex', borderBottom: '1px solid #e5e7eb', flexShrink: 0 }}>
-          {(['schedule', 'report'] as Tab[]).map(t => (
+          {([
+            { key: 'schedule',     label: '📅 Schedule' },
+            { key: 'project_info', label: '🏗 Project Info' },
+            { key: 'report',       label: '📋 Visit Report' },
+          ] as { key: Tab; label: string }[]).map(({ key, label }) => (
             <button
-              key={t}
-              onClick={() => setTab(t)}
+              key={key}
+              onClick={() => setTab(key)}
               style={{
                 flex: 1,
-                padding: '10px',
+                padding: '10px 6px',
                 border: 'none',
-                background: tab === t ? '#fff' : '#f9fafb',
-                borderBottom: tab === t ? '2px solid #002356' : '2px solid transparent',
-                fontWeight: tab === t ? 700 : 400,
-                color: tab === t ? '#002356' : '#6b7280',
+                background: tab === key ? '#fff' : '#f9fafb',
+                borderBottom: tab === key ? '2px solid #002356' : '2px solid transparent',
+                fontWeight: tab === key ? 700 : 400,
+                color: tab === key ? '#002356' : '#6b7280',
                 cursor: 'pointer',
-                fontSize: '13px',
-                textTransform: 'capitalize',
+                fontSize: '12px',
               }}
             >
-              {t === 'schedule' ? '📅 Schedule' : '📋 Visit Report'}
+              {label}
             </button>
           ))}
         </div>
@@ -509,6 +512,10 @@ export const VisitReportDrawer: React.FC<Props> = ({ visit, onClose, onSaved }) 
               {/* ── Project Overview Panel ── */}
               <ProjectOverviewPanel info={projectInfo} isLoading={infoLoading} isError={infoError} />
             </div>
+          )}
+
+          {tab === 'project_info' && (
+            <ProjectInfoTab info={projectInfo} isLoading={infoLoading} isError={infoError} />
           )}
 
           {tab === 'report' && (
@@ -760,6 +767,101 @@ function ProjectOverviewPanel({ info, isLoading, isError }: { info?: ProjectInfo
             </div>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+function ProjectInfoTab({ info, isLoading, isError }: { info?: ProjectInfo; isLoading?: boolean; isError?: boolean }) {
+  if (isLoading) return <div style={{ fontSize: '13px', color: '#9ca3af', padding: '8px 0' }}>Loading…</div>;
+  if (isError)   return <div style={{ fontSize: '13px', color: '#ef4444', padding: '8px 0' }}>Could not load project info.</div>;
+  if (!info)     return null;
+
+  const pct = info.percent_complete ?? 0;
+  const pctColor = pct >= 90 ? '#10b981' : pct >= 50 ? '#3b82f6' : '#f97316';
+  const trades = info.labor_by_trade ?? [];
+  const totalEst  = trades.reduce((s, t) => s + t.est_hours, 0);
+  const totalJtd  = trades.reduce((s, t) => s + t.jtd_hours, 0);
+  const totalRem  = trades.reduce((s, t) => s + t.remaining_hours, 0);
+  const maxRem    = Math.max(...trades.map(t => t.remaining_hours), 1);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      {/* Project details */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px 20px' }}>
+        <div>
+          <div style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '3px' }}>Site Address</div>
+          <div style={{ fontSize: '12px', color: '#374151', lineHeight: 1.5 }}>
+            {info.address || '—'}
+            {(info.ship_city || info.ship_state) && (
+              <><br />{[info.ship_city, info.ship_state?.split(/\s+/)[0]].filter(Boolean).join(', ')}</>
+            )}
+          </div>
+        </div>
+        <div>
+          <div style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '3px' }}>Project Manager</div>
+          <div style={{ fontSize: '12px', color: '#374151' }}>{info.manager_name || '—'}</div>
+          {info.department_name && <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '2px' }}>{info.department_name}</div>}
+        </div>
+        <div>
+          <div style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '3px' }}>Schedule</div>
+          <div style={{ fontSize: '12px', color: '#374151' }}>{fmtShortDate(info.start_date)} → {fmtShortDate(info.end_date)}</div>
+        </div>
+        <div>
+          <div style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '5px' }}>% Complete</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ flex: 1, height: '6px', borderRadius: '3px', background: '#e5e7eb', overflow: 'hidden' }}>
+              <div style={{ height: '100%', width: `${pct}%`, background: pctColor, borderRadius: '3px', transition: 'width 0.4s' }} />
+            </div>
+            <span style={{ fontSize: '12px', fontWeight: 700, color: '#374151', flexShrink: 0 }}>{pct}%</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Remaining hours by description */}
+      {trades.length > 0 ? (
+        <div>
+          <div style={{ fontSize: '11px', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
+            Remaining Hours by Prefix
+          </div>
+
+          {/* Header row */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 56px 56px 68px', gap: '0 8px', padding: '4px 10px', borderBottom: '2px solid #e5e7eb', marginBottom: '4px' }}>
+            <span style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase' }}>Description</span>
+            <span style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textAlign: 'right', textTransform: 'uppercase' }}>Est</span>
+            <span style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textAlign: 'right', textTransform: 'uppercase' }}>JTD</span>
+            <span style={{ fontSize: '10px', fontWeight: 700, color: '#9ca3af', textAlign: 'right', textTransform: 'uppercase' }}>Remaining</span>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
+            {trades.map(t => {
+              const barPct = Math.min(100, (t.remaining_hours / maxRem) * 100);
+              return (
+                <div key={t.trade} style={{ padding: '6px 10px', borderRadius: '5px', background: '#f9fafb' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 56px 56px 68px', gap: '0 8px', alignItems: 'center', marginBottom: '4px' }}>
+                    <span style={{ fontSize: '12px', color: '#111827', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.trade}</span>
+                    <span style={{ fontSize: '11px', color: '#6b7280', textAlign: 'right' }}>{Math.round(t.est_hours).toLocaleString()}</span>
+                    <span style={{ fontSize: '11px', color: '#6b7280', textAlign: 'right' }}>{Math.round(t.jtd_hours).toLocaleString()}</span>
+                    <span style={{ fontSize: '12px', fontWeight: 700, color: '#002356', textAlign: 'right' }}>{Math.round(t.remaining_hours).toLocaleString()}</span>
+                  </div>
+                  <div style={{ height: '3px', borderRadius: '2px', background: '#e5e7eb', overflow: 'hidden' }}>
+                    <div style={{ height: '100%', width: `${barPct}%`, background: '#f97316', borderRadius: '2px' }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Totals row */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 56px 56px 68px', gap: '0 8px', padding: '8px 10px', borderTop: '2px solid #e5e7eb', marginTop: '4px' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, color: '#374151' }}>Total</span>
+            <span style={{ fontSize: '11px', fontWeight: 700, color: '#374151', textAlign: 'right' }}>{Math.round(totalEst).toLocaleString()}</span>
+            <span style={{ fontSize: '11px', fontWeight: 700, color: '#374151', textAlign: 'right' }}>{Math.round(totalJtd).toLocaleString()}</span>
+            <span style={{ fontSize: '12px', fontWeight: 700, color: '#002356', textAlign: 'right' }}>{Math.round(totalRem).toLocaleString()}</span>
+          </div>
+        </div>
+      ) : (
+        <div style={{ fontSize: '12px', color: '#9ca3af', fontStyle: 'italic' }}>No labor hour data available for this project.</div>
       )}
     </div>
   );
