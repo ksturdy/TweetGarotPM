@@ -421,24 +421,31 @@ const SafetyVisit = {
       }
     } catch (_) { /* Vista tables not available */ }
 
-    // Vista labor by trade — optional, skip if table missing
+    // Vista labor by trade (grouped by phase prefix) — optional, skip if table missing
     let labor_by_trade = [];
     try {
       const laborRes = await db.query(
-        `SELECT COALESCE(NULLIF(TRIM(pc.description), ''), 'Other') AS trade,
-                COALESCE(SUM(pc.est_hours),  0)::float AS est_hours,
-                COALESCE(SUM(pc.jtd_hours),  0)::float AS jtd_hours,
-                GREATEST(0, COALESCE(SUM(pc.est_hours - pc.jtd_hours), 0))::float AS remaining_hours
+        `SELECT
+           CASE
+             WHEN pc.phase LIKE '30-%' OR pc.phase LIKE '35-%' THEN 'Sheet Metal (SM)'
+             WHEN pc.phase LIKE '40-%' OR pc.phase LIKE '45-%' THEN 'Pipefitter (PF)'
+             WHEN pc.phase LIKE '50-%' OR pc.phase LIKE '55-%' THEN 'Plumbing (PL)'
+             WHEN pc.phase LIKE '70-%'                         THEN 'Office/Admin'
+             ELSE 'Other'
+           END AS trade,
+           COALESCE(SUM(pc.est_hours),  0)::float AS est_hours,
+           COALESCE(SUM(pc.jtd_hours),  0)::float AS jtd_hours,
+           GREATEST(0, COALESCE(SUM(pc.est_hours - pc.jtd_hours), 0))::float AS remaining_hours
          FROM vp_phase_codes pc
          WHERE pc.linked_project_id = $1 AND pc.tenant_id = $2
-           AND pc.cost_type IN (1, '1')
-         GROUP BY COALESCE(NULLIF(TRIM(pc.description), ''), 'Other')
-         ORDER BY remaining_hours DESC
-         LIMIT 15`,
+           AND pc.cost_type = 1
+         GROUP BY 1
+         HAVING SUM(pc.est_hours) > 0 OR SUM(pc.jtd_hours) > 0
+         ORDER BY SUM(pc.est_hours) DESC`,
         [projectId, tenantId]
       );
       labor_by_trade = laborRes.rows;
-    } catch (_) { /* Vista tables not available */ }
+    } catch (err) { console.error('[getProjectInfo] labor query failed:', err.message); }
 
     return { ...base, ship_city, ship_state, percent_complete, labor_by_trade,
              manager_name: vista_pm || base.manager_name };
