@@ -556,8 +556,7 @@ router.get('/saved/:id/pdf', async (req, res, next) => {
 
     const { generateOpportunitySearchPdfBuffer } = require('../utils/opportunitySearchPdfBuffer');
 
-    // Use default domain (custom_domain column may not exist yet)
-    const tenantDomain = 'app.titanpm.com';
+    const tenantDomain = (process.env.FRONTEND_URL || 'https://app.titanpm.com').replace(/^https?:\/\//, '');
 
     console.log('[Opportunity Search PDF] Generating PDF...');
     const pdfBuffer = await generateOpportunitySearchPdfBuffer(search, tenantDomain);
@@ -792,7 +791,7 @@ router.get('/recurring/:id/pdf', async (req, res, next) => {
     };
 
     const { generateOpportunitySearchPdfBuffer } = require('../utils/opportunitySearchPdfBuffer');
-    const tenantDomain = 'app.titanpm.com';
+    const tenantDomain = (process.env.FRONTEND_URL || 'https://app.titanpm.com').replace(/^https?:\/\//, '');
 
     const pdfBuffer = await generateOpportunitySearchPdfBuffer(searchData, tenantDomain);
 

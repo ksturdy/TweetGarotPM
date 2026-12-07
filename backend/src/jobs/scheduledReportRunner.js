@@ -418,8 +418,7 @@ const REPORT_HANDLERS = {
       report.tenant_id
     );
 
-    // Use default domain (custom_domain column may not exist yet)
-    const tenantDomain = 'app.titanpm.com';
+    const tenantDomain = (process.env.FRONTEND_URL || 'https://app.titanpm.com').replace(/^https?:\/\//, '');
 
     const pdfBuffer = await generateOpportunitySearchPdfBuffer(searchData, tenantDomain);
     const dateStr = new Date().toISOString().split('T')[0];

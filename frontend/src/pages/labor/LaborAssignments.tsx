@@ -77,7 +77,9 @@ const LaborAssignments: React.FC = () => {
           <div className="sales-table-title">Assignments ({rows?.length || 0})</div>
           <div className="sales-table-controls">
             <div className="sales-search-box">
-              <span>🔍</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ color: '#8888a0', flexShrink: 0 }}>
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
               <input
                 type="text"
                 placeholder="Search employee, project, role..."
@@ -86,7 +88,9 @@ const LaborAssignments: React.FC = () => {
               />
             </div>
             <div className="sales-search-box">
-              <span>🏗️</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ color: '#8888a0', flexShrink: 0 }}>
+                <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
+              </svg>
               <input
                 type="text"
                 placeholder="Filter by project..."
@@ -94,12 +98,12 @@ const LaborAssignments: React.FC = () => {
                 onChange={(e) => setProjectInput(e.target.value)}
               />
             </div>
-            <select className="sales-filter-btn" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <select style={filterControlStyle} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="">All Statuses</option>
               {ASSIGNMENT_STATUSES.map((s) => (<option key={s} value={s}>{s}</option>))}
             </select>
-            <input type="date" className="sales-filter-btn" value={from} onChange={(e) => setFrom(e.target.value)} />
-            <input type="date" className="sales-filter-btn" value={to} onChange={(e) => setTo(e.target.value)} />
+            <input type="date" style={filterControlStyle} value={from} onChange={(e) => setFrom(e.target.value)} />
+            <input type="date" style={filterControlStyle} value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
         </div>
 
@@ -220,6 +224,12 @@ const renderDateCell = (d: string | null, overridden?: boolean) => {
 
 const projectDateStyle: React.CSSProperties = {
   fontSize: '0.68rem', color: '#94a3b8', marginTop: 2, fontStyle: 'italic',
+};
+const filterControlStyle: React.CSSProperties = {
+  height: '32px', padding: '0 10px', background: '#f0f1f3',
+  border: '1px solid #e0e2e7', borderRadius: '6px',
+  fontSize: '13px', color: '#5a5a72', cursor: 'pointer', outline: 'none',
+  fontFamily: 'inherit',
 };
 const th: React.CSSProperties = {
   padding: '0.6rem 0.75rem', textAlign: 'left', fontSize: '0.7rem',

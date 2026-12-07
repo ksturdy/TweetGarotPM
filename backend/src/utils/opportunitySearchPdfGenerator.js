@@ -53,7 +53,7 @@ const getConfidenceBadge = (confidence) => {
 /**
  * Generate the Opportunity Search Report PDF HTML
  */
-function generateOpportunitySearchPdfHtml(searchData, tenantDomain = 'app.titanpm.com') {
+function generateOpportunitySearchPdfHtml(searchData, tenantDomain = (process.env.FRONTEND_URL || 'https://app.titanpm.com').replace(/^https?:\/\//, '')) {
   const { name, criteria, results, summary } = searchData;
   const dateLabel = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 

@@ -8,6 +8,7 @@ import { usersApi } from '../../services/users';
 import { useAuth } from '../../context/AuthContext';
 import { format } from 'date-fns';
 import { useTitanFeedback } from '../../context/TitanFeedbackContext';
+import { postJobMeetingApi } from '../../services/postJobMeeting';
 import '../../styles/SalesPipeline.css';
 
 const EmployeeDetail: React.FC = () => {
@@ -128,6 +129,12 @@ const EmployeeDetail: React.FC = () => {
       deleteMutation.mutate();
     }
   };
+
+  const { data: postJobRatings } = useQuery({
+    queryKey: ['post-job-ratings', id],
+    queryFn: () => postJobMeetingApi.getRatingsByEmployee(Number(id)),
+    enabled: !!id,
+  });
 
   const getStatusBadgeClass = (status: string) => {
     switch (status) {
@@ -349,8 +356,85 @@ const EmployeeDetail: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Post-Job Ratings */}
+      <div className="sales-chart-card" style={{ marginTop: '1.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+          <div>
+            <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)' }}>Post-Job Performance Ratings</div>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>Ratings captured from Post-Job Meetings where this employee was listed</div>
+          </div>
+          {postJobRatings && postJobRatings.length > 0 && (() => {
+            const rated = postJobRatings.filter(r => r.rating != null);
+            if (rated.length === 0) return null;
+            const avg = rated.reduce((s, r) => s + Number(r.rating), 0) / rated.length;
+            return (
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'flex-end' }}>
+                  {[1,2,3,4,5].map(n => (
+                    <span key={n} style={{ fontSize: 20, color: avg >= n ? '#f59e0b' : '#d1d5db' }}>★</span>
+                  ))}
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: 2 }}>
+                  {avg.toFixed(1)} avg · {rated.length} rating{rated.length !== 1 ? 's' : ''}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+
+        {!postJobRatings || postJobRatings.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '32px 0', color: 'var(--text-muted)', fontSize: '13px' }}>
+            No post-job ratings yet. Ratings appear here after a Post-Job Meeting is completed with this employee listed.
+          </div>
+        ) : (
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+            <thead>
+              <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
+                <th style={ratingTh}>Project</th>
+                <th style={ratingTh}>Role on Job</th>
+                <th style={ratingTh}>Rating</th>
+                <th style={ratingTh}>Notes</th>
+                <th style={ratingTh}>Meeting Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {postJobRatings.map((r, i) => (
+                <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                  <td style={ratingTd}>
+                    <Link to={`/projects/${r.project_id}/post-job-meeting`} style={{ color: '#002356', textDecoration: 'none', fontWeight: 500 }}>
+                      {r.project_name}
+                    </Link>
+                    {r.project_number && <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>#{r.project_number}</div>}
+                  </td>
+                  <td style={ratingTd}>{r.role || '—'}</td>
+                  <td style={ratingTd}>
+                    {r.rating != null ? (
+                      <div style={{ display: 'flex', gap: 2 }}>
+                        {[1,2,3,4,5].map(n => (
+                          <span key={n} style={{ fontSize: 15, color: Number(r.rating) >= n ? '#f59e0b' : '#d1d5db' }}>★</span>
+                        ))}
+                      </div>
+                    ) : <span style={{ color: 'var(--text-muted)' }}>—</span>}
+                  </td>
+                  <td style={{ ...ratingTd, color: 'var(--text-secondary)', maxWidth: 300 }}>{r.notes || '—'}</td>
+                  <td style={{ ...ratingTd, whiteSpace: 'nowrap', color: 'var(--text-muted)' }}>
+                    {r.meeting_date ? new Date(r.meeting_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
     </div>
   );
 };
+
+const ratingTh: React.CSSProperties = {
+  padding: '8px 12px', textAlign: 'left', fontSize: '11px',
+  fontWeight: 600, textTransform: 'uppercase', color: '#475569', letterSpacing: 0.4,
+};
+const ratingTd: React.CSSProperties = { padding: '10px 12px', verticalAlign: 'middle' };
 
 export default EmployeeDetail;
