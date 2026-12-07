@@ -343,7 +343,7 @@ export const VisitReportDrawer: React.FC<Props> = ({ visit, onClose, onSaved }) 
           {([
             { key: 'visit_info', label: '📅 Visit Info' },
             { key: 'site_crew',  label: '👷 Site Crew' },
-            { key: 'hours',      label: '⏱ Hours' },
+            { key: 'hours',      label: '📄 Contract Info' },
             { key: 'report',     label: '📋 Visit Report' },
           ] as { key: Tab; label: string }[]).map(({ key, label }) => (
             <button
@@ -837,6 +837,11 @@ function SiteCrewTab({ info, isLoading, isError, crew }: { info?: ProjectInfo; i
   );
 }
 
+function fmt$(n: number | null | undefined): string {
+  if (n == null) return '—';
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(Number(n));
+}
+
 function HoursTab({ info, isLoading, isError }: { info?: ProjectInfo; isLoading?: boolean; isError?: boolean }) {
   if (isLoading) return <div style={{ fontSize: '13px', color: '#9ca3af', padding: '8px 0' }}>Loading…</div>;
   if (isError)   return <div style={{ fontSize: '13px', color: '#ef4444', padding: '8px 0' }}>Could not load project info.</div>;
@@ -850,12 +855,45 @@ function HoursTab({ info, isLoading, isError }: { info?: ProjectInfo; isLoading?
   const totalRem  = withRem.reduce((s, t) => s + t.remaining_hours, 0);
   const maxRem    = Math.max(...withRem.map(t => t.remaining_hours), 1);
 
-  if (withRem.length === 0) {
-    return <div style={{ fontSize: '12px', color: '#9ca3af', fontStyle: 'italic' }}>No labor hour data available for this project.</div>;
-  }
+  const contractRows: { label: string; value: string; bold?: boolean; color?: string }[] = [
+    { label: 'Original Contract',  value: fmt$(info.orig_contract) },
+    { label: 'Approved Changes',   value: fmt$(info.approved_changes) },
+    { label: 'Revised Contract',   value: fmt$(info.revised_contract), bold: true },
+    { label: 'Billed Amount',      value: fmt$(info.billed_amount) },
+    { label: 'Backlog',            value: fmt$(info.backlog), bold: true, color: '#002356' },
+  ];
 
   return (
-    <div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+
+      {/* Contract financials */}
+      <div>
+        <div style={{ fontSize: '11px', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
+          Contract
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          {contractRows.map((row, i) => (
+            <div key={row.label} style={{
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+              padding: '7px 10px',
+              background: i % 2 === 0 ? '#f9fafb' : '#fff',
+              borderRadius: i === 0 ? '6px 6px 0 0' : i === contractRows.length - 1 ? '0 0 6px 6px' : '0',
+              borderBottom: i < contractRows.length - 1 ? '1px solid #f3f4f6' : 'none',
+            }}>
+              <span style={{ fontSize: '12px', color: '#6b7280' }}>{row.label}</span>
+              <span style={{ fontSize: '13px', fontWeight: row.bold ? 700 : 400, color: row.color ?? '#111827' }}>
+                {row.value}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Hours by prefix */}
+      {withRem.length === 0 ? (
+        <div style={{ fontSize: '12px', color: '#9ca3af', fontStyle: 'italic' }}>No labor hour data available for this project.</div>
+      ) : (
+      <div>
       <div style={{ fontSize: '11px', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
         Hours by Prefix
       </div>
@@ -895,6 +933,8 @@ function HoursTab({ info, isLoading, isError }: { info?: ProjectInfo; isLoading?
         <span style={{ fontSize: '11px', fontWeight: 700, color: '#374151', textAlign: 'right' }}>{Math.round(totalProj).toLocaleString()}</span>
         <span style={{ fontSize: '12px', fontWeight: 700, color: '#002356', textAlign: 'right' }}>{Math.round(totalRem).toLocaleString()}</span>
       </div>
+      </div>
+      )}
     </div>
   );
 }

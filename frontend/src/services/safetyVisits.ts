@@ -118,6 +118,11 @@ export interface ProjectInfo {
   id: number;
   name: string;
   number: string;
+  orig_contract: number | null;
+  approved_changes: number | null;
+  revised_contract: number | null;
+  billed_amount: number | null;
+  backlog: number | null;
   address: string | null;
   ship_city: string | null;
   ship_state: string | null;

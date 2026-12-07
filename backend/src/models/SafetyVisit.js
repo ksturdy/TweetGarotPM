@@ -402,11 +402,15 @@ const SafetyVisit = {
     if (!projRes.rows[0]) return null;
     const base = { ...projRes.rows[0], percent_complete: 0, ship_city: null, ship_state: null };
 
-    // Vista city/state + percent complete + PM name — optional, skip if table missing
+    // Vista city/state + percent complete + PM name + contract financials — optional
     let ship_city = null, ship_state = null, percent_complete = 0, vista_pm = null;
+    let orig_contract = null, approved_changes = null, revised_contract = null,
+        billed_amount = null, backlog = null;
     try {
       const vcRes = await db.query(
         `SELECT ship_city, ship_state, project_manager_name,
+                orig_contract_amount, approved_changes, contract_amount,
+                billed_amount, backlog,
                 CASE WHEN projected_revenue > 0
                      THEN LEAST(100, ROUND((earned_revenue / projected_revenue) * 100))::int
                      ELSE 0 END AS percent_complete
@@ -414,10 +418,15 @@ const SafetyVisit = {
         [projectId]
       );
       if (vcRes.rows[0]) {
-        ship_city = vcRes.rows[0].ship_city;
-        ship_state = vcRes.rows[0].ship_state;
-        percent_complete = vcRes.rows[0].percent_complete ?? 0;
-        vista_pm = vcRes.rows[0].project_manager_name || null;
+        ship_city         = vcRes.rows[0].ship_city;
+        ship_state        = vcRes.rows[0].ship_state;
+        percent_complete  = vcRes.rows[0].percent_complete ?? 0;
+        vista_pm          = vcRes.rows[0].project_manager_name || null;
+        orig_contract     = vcRes.rows[0].orig_contract_amount ?? null;
+        approved_changes  = vcRes.rows[0].approved_changes ?? null;
+        revised_contract  = vcRes.rows[0].contract_amount ?? null;
+        billed_amount     = vcRes.rows[0].billed_amount ?? null;
+        backlog           = vcRes.rows[0].backlog ?? null;
       }
     } catch (_) { /* Vista tables not available */ }
 
@@ -452,7 +461,8 @@ const SafetyVisit = {
     } catch (err) { console.error('[getProjectInfo] labor query failed:', err.message); }
 
     return { ...base, ship_city, ship_state, percent_complete, labor_by_trade,
-             manager_name: vista_pm || base.manager_name };
+             manager_name: vista_pm || base.manager_name,
+             orig_contract, approved_changes, revised_contract, billed_amount, backlog };
   },
 
   async update(id, tenantId, fields) {
