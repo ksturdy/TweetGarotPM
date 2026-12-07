@@ -656,7 +656,7 @@ export const VisitReportDrawer: React.FC<Props> = ({ visit, onClose, onSaved }) 
             style={{ padding: '8px 18px', borderRadius: '7px', border: '1px solid #d1d5db', background: '#fff', color: '#374151', fontSize: '13px', cursor: 'pointer', fontWeight: 600 }}>
             Cancel
           </button>
-          {tab === 'schedule' && !isCompleted && (
+          {tab === 'visit_info' && !isCompleted && (
             <button
               onClick={handleSaveSchedule}
               disabled={updateMut.isPending}
