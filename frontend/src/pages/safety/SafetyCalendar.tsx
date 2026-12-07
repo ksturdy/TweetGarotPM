@@ -117,6 +117,8 @@ const SafetyCalendar: React.FC = () => {
   const [pctMax, setPctMax] = useState(100);
   const [visitsMin, setVisitsMin] = useState(0);
   const [visitsMax, setVisitsMax] = useState(20);
+  const [projectSearch, setProjectSearch] = useState('');
+  const [pmFilter, setPmFilter] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [activeItem, setActiveItem] = useState<ActiveItem | null>(null);
 
@@ -193,14 +195,22 @@ const SafetyCalendar: React.FC = () => {
     Math.max(5, ...Object.values(visitCountByProject)),
   [visitCountByProject]);
 
-  const sidebarProjects = React.useMemo(() =>
-    projects.filter(p =>
+  const pmNames = React.useMemo(() => {
+    const names = new Set(projects.map(p => p.manager_name).filter(Boolean) as string[]);
+    return Array.from(names).sort();
+  }, [projects]);
+
+  const sidebarProjects = React.useMemo(() => {
+    const search = projectSearch.trim().toLowerCase();
+    return projects.filter(p =>
       (p.percent_complete ?? 0) >= pctMin &&
       (p.percent_complete ?? 0) <= pctMax &&
       (visitCountByProject[p.id] ?? 0) >= visitsMin &&
-      (visitCountByProject[p.id] ?? 0) <= visitsMax
-    ),
-  [projects, pctMin, pctMax, visitsMin, visitsMax, visitCountByProject]);
+      (visitCountByProject[p.id] ?? 0) <= visitsMax &&
+      (!search || p.name.toLowerCase().includes(search) || (p.number ?? '').toLowerCase().includes(search)) &&
+      (!pmFilter || p.manager_name === pmFilter)
+    );
+  }, [projects, pctMin, pctMax, visitsMin, visitsMax, visitCountByProject, projectSearch, pmFilter]);
 
   const createMut = useMutation({
     mutationFn: (data: Parameters<typeof safetyVisitsApi.create>[0]) =>
@@ -348,24 +358,15 @@ const SafetyCalendar: React.FC = () => {
         {/* Spacer */}
         <div style={{ flex: 1 }} />
 
-        <Link
-          to="/safety/team"
-          style={{
-            padding: '5px 12px',
-            borderRadius: '6px',
-            border: '1px solid #d1d5db',
-            background: '#fff',
-            color: '#374151',
-            fontSize: '12px',
-            fontWeight: 600,
-            textDecoration: 'none',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          👥 Team Setup
-        </Link>
-
         {/* Filters */}
+        <input
+          type="text"
+          placeholder="Search projects…"
+          value={projectSearch}
+          onChange={e => setProjectSearch(e.target.value)}
+          style={{ ...selectStyle, width: '220px', fontSize: '12px' }}
+        />
+
         <select value={teamFilter} onChange={e => setTeamFilter(e.target.value)} style={selectStyle}>
           <option value="">All Teams</option>
           {(teams as any[]).filter(t => t.is_active !== false).map(t => (
@@ -379,6 +380,18 @@ const SafetyCalendar: React.FC = () => {
             <option key={d.id} value={d.id}>{d.name}</option>
           ))}
         </select>
+
+        <input
+          type="text"
+          list="pm-names-list"
+          placeholder="All PMs"
+          value={pmFilter}
+          onChange={e => setPmFilter(e.target.value)}
+          style={{ ...selectStyle, width: '160px', fontSize: '12px' }}
+        />
+        <datalist id="pm-names-list">
+          {pmNames.map(name => <option key={name} value={name} />)}
+        </datalist>
 
         {/* Status checkboxes */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12px', color: '#374151' }}>
@@ -496,9 +509,20 @@ const SafetyCalendar: React.FC = () => {
           <div style={{ flex: 1 }} />
           <Link
             to="/safety/team"
-            style={{ fontSize: '11px', color: '#6b7280', textDecoration: 'none', flexShrink: 0, whiteSpace: 'nowrap' }}
+            style={{
+              padding: '4px 10px',
+              borderRadius: '6px',
+              border: '1px solid #d1d5db',
+              background: '#fff',
+              color: '#374151',
+              fontSize: '11px',
+              fontWeight: 600,
+              textDecoration: 'none',
+              flexShrink: 0,
+              whiteSpace: 'nowrap',
+            }}
           >
-            Manage team →
+            👥 Team Setup
           </Link>
         </div>
       )}
