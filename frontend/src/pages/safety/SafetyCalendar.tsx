@@ -184,7 +184,7 @@ const SafetyCalendar: React.FC = () => {
   const visitCountByProject = React.useMemo(() => {
     const counts: Record<number, number> = {};
     for (const v of visits) {
-      if (v.status !== 'cancelled' && v.scheduled_date) {
+      if (v.status !== 'cancelled' && v.status !== 'completed' && v.scheduled_date) {
         counts[v.project_id] = (counts[v.project_id] ?? 0) + 1;
       }
     }
