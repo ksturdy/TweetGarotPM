@@ -7,6 +7,7 @@ export interface SafetyTeamMember {
   first_name: string;
   last_name: string;
   email: string;
+  mobile_phone: string | null;
   color: string;
   created_at: string;
 }

@@ -11,6 +11,14 @@ import { useTitanFeedback } from '../../context/TitanFeedbackContext';
 import { postJobMeetingApi } from '../../services/postJobMeeting';
 import '../../styles/SalesPipeline.css';
 
+const formatPhone = (phone: string | null | undefined): string => {
+  if (!phone) return '-';
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length === 10) return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  if (digits.length === 11 && digits[0] === '1') return `+1 (${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7)}`;
+  return phone;
+};
+
 const EmployeeDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -313,11 +321,11 @@ const EmployeeDetail: React.FC = () => {
               </div>
               <div>
                 <div style={{ fontSize: '12px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>Phone</div>
-                <div style={{ fontSize: '14px' }}>{employee.phone || '-'}</div>
+                <div style={{ fontSize: '14px' }}>{formatPhone(employee.phone)}</div>
               </div>
               <div>
                 <div style={{ fontSize: '12px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>Mobile Phone</div>
-                <div style={{ fontSize: '14px' }}>{employee.mobile_phone || '-'}</div>
+                <div style={{ fontSize: '14px' }}>{formatPhone(employee.mobile_phone)}</div>
               </div>
               <div>
                 <div style={{ fontSize: '12px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>Job Title</div>

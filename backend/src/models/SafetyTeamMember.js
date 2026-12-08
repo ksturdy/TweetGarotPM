@@ -5,9 +5,11 @@ const SafetyTeamMember = {
     const result = await db.query(
       `SELECT stm.id, stm.user_id, stm.color, stm.created_at,
               u.first_name, u.last_name, u.email,
-              u.first_name || ' ' || u.last_name AS full_name
+              u.first_name || ' ' || u.last_name AS full_name,
+              e.mobile_phone
          FROM safety_team_members stm
          JOIN users u ON u.id = stm.user_id
+         LEFT JOIN employees e ON e.user_id = u.id AND e.tenant_id = stm.tenant_id
         WHERE stm.tenant_id = $1
         ORDER BY u.last_name, u.first_name`,
       [tenantId]
@@ -31,9 +33,11 @@ const SafetyTeamMember = {
     const result = await db.query(
       `SELECT stm.id, stm.user_id, stm.color, stm.created_at,
               u.first_name, u.last_name, u.email,
-              u.first_name || ' ' || u.last_name AS full_name
+              u.first_name || ' ' || u.last_name AS full_name,
+              e.mobile_phone
          FROM safety_team_members stm
          JOIN users u ON u.id = stm.user_id
+         LEFT JOIN employees e ON e.user_id = u.id AND e.tenant_id = stm.tenant_id
         WHERE stm.tenant_id = $1 AND stm.user_id = $2`,
       [tenantId, userId]
     );

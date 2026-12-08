@@ -151,9 +151,26 @@
   gap: 1.5rem;
 }
 
-@media (max-width: 1024px) {
-  .safety-content-grid {
+.safety-content-grid-3col {
+  grid-template-columns: 2fr 1.5fr 1.2fr;
+}
+
+@media (max-width: 1200px) {
+  .safety-content-grid-3col {
+    grid-template-columns: 1fr 1fr;
+  }
+  .safety-upcoming-card {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 768px) {
+  .safety-content-grid,
+  .safety-content-grid-3col {
     grid-template-columns: 1fr;
+  }
+  .safety-upcoming-card {
+    grid-column: auto;
   }
 }
 
@@ -377,4 +394,170 @@
 .contact-emergency .contact-number {
   color: #DC2626;
   font-size: 1.25rem;
+}
+
+/* Card subtitle */
+.card-subtitle {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--secondary);
+  margin-left: 0.5rem;
+}
+
+/* Visits list */
+.visits-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.visit-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: var(--background);
+  border-radius: 0.5rem;
+  transition: background 0.15s ease;
+}
+
+.visit-item:hover {
+  background: var(--hover-bg);
+}
+
+.visit-date-col {
+  min-width: 90px;
+  flex-shrink: 0;
+}
+
+.visit-date {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.visit-end-date {
+  font-size: 0.75rem;
+  color: var(--secondary);
+}
+
+.visit-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.visit-project {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.visit-project-number {
+  font-size: 0.75rem;
+  color: var(--secondary);
+}
+
+.visit-meta {
+  display: flex;
+  gap: 0.375rem;
+  margin-top: 0.25rem;
+  flex-wrap: wrap;
+}
+
+.visit-badge {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+}
+
+.visit-assignee {
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--primary);
+  color: white;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Attention list */
+.attention-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.attention-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  background: var(--background);
+  border-radius: 0.5rem;
+  transition: background 0.15s ease;
+}
+
+.attention-item:hover {
+  background: var(--hover-bg);
+}
+
+.attention-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.attention-project-name {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.attention-project-meta {
+  font-size: 0.75rem;
+  color: var(--secondary);
+}
+
+.attention-flags {
+  flex-shrink: 0;
+}
+
+.attention-badge {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+}
+
+.kickoff-badge {
+  background: #DCFCE7;
+  color: #166534;
+}
+
+.overdue-badge {
+  background: #FEE2E2;
+  color: #991B1B;
+}
+
+.no-visit-badge {
+  background: #F3F4F6;
+  color: #6B7280;
+}
+
+/* Empty state */
+.safety-empty-state {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--secondary);
+  font-size: 0.875rem;
 }

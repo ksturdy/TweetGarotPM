@@ -2,54 +2,107 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { safetyObservationsApi } from '../../services/safetyObservations';
+import { safetyVisitsApi } from '../../services/safetyVisits';
+import { safetyTeamApi } from '../../services/safetyTeamMembers';
 import '../../styles/SalesPipeline.css';
-import './SafetyDashboard.css';
 
 const SafetyDashboard: React.FC = () => {
   const navigate = useNavigate();
 
-  const { data: stats } = useQuery({
+  const today = new Date();
+  const todayStr = today.toISOString().split('T')[0];
+
+  const in7Days = new Date(today);
+  in7Days.setDate(today.getDate() + 7);
+  const in7DaysStr = in7Days.toISOString().split('T')[0];
+
+  const in14Days = new Date(today);
+  in14Days.setDate(today.getDate() + 14);
+  const in14DaysStr = in14Days.toISOString().split('T')[0];
+
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+  const monthStartStr = monthStart.toISOString().split('T')[0];
+  const monthEndStr = monthEnd.toISOString().split('T')[0];
+
+  const { data: obsStats } = useQuery({
     queryKey: ['safety-obs-stats'],
     queryFn: () => safetyObservationsApi.getStats().then(r => r.data),
   });
 
-  const { data: recentObs = [] } = useQuery({
-    queryKey: ['safety-obs-recent'],
-    queryFn: () => safetyObservationsApi.getAll({ status: undefined }).then(r => r.data.slice(0, 5)),
+  const { data: upcomingVisits = [] } = useQuery({
+    queryKey: ['safety-visits-upcoming', todayStr, in14DaysStr],
+    queryFn: () => safetyVisitsApi.getAll({ start: todayStr, end: in14DaysStr }).then(r => r.data),
   });
+
+  const { data: monthVisits = [] } = useQuery({
+    queryKey: ['safety-visits-month', monthStartStr, monthEndStr],
+    queryFn: () => safetyVisitsApi.getAll({ start: monthStartStr, end: monthEndStr }).then(r => r.data),
+  });
+
+  const { data: projects = [] } = useQuery({
+    queryKey: ['safety-visits-projects'],
+    queryFn: () => safetyVisitsApi.getProjects().then(r => r.data),
+  });
+
+  const { data: teamMembers = [] } = useQuery({
+    queryKey: ['safety-team-members'],
+    queryFn: () => safetyTeamApi.getAll().then(r => r.data),
+  });
+
+  const visitsThisWeek = upcomingVisits.filter(
+    v => v.scheduled_date && v.scheduled_date <= in7DaysStr && v.status !== 'cancelled'
+  ).length;
+  const completedThisMonth = monthVisits.filter(v => v.status === 'completed').length;
+  const needsKickoffCount = projects.filter(p => p.needs_kickoff).length;
+
+  const attentionProjects = [...projects]
+    .filter(p => p.needs_kickoff || (p.days_since_last_visit !== null && p.days_since_last_visit > 30))
+    .sort((a, b) => b.priority_score - a.priority_score)
+    .slice(0, 8);
+
+  const sortedUpcoming = [...upcomingVisits]
+    .filter(v => v.status !== 'cancelled')
+    .sort((a, b) => (a.scheduled_date ?? '').localeCompare(b.scheduled_date ?? ''));
+
+  const formatDate = (dateStr: string | null) => {
+    if (!dateStr) return '—';
+    const d = new Date(dateStr + 'T00:00:00');
+    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  };
+
+  const visitTypeLabel = (type: string) => {
+    if (type === 'kickoff') return 'Kickoff';
+    if (type === 'follow_up') return 'Follow-Up';
+    return 'Routine';
+  };
+
+  const visitTypeBadge = (type: string) => {
+    if (type === 'kickoff') return 'sales-stage-badge awarded';
+    if (type === 'follow_up') return 'sales-stage-badge negotiation';
+    return 'sales-stage-badge opportunity-received';
+  };
 
   const handleOpenSharePoint = () => {
     window.open('https://tweetgarot.sharepoint.com/sites/safety', '_blank');
   };
 
   const handleOpenIncidentReport = () => {
-    window.open('https://tweetgarot.sharepoint.com/sites/Safety/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FSafety%2FShared%20Documents%2FIncident%20Report%20Form%20Fillable%2Epdf&parent=%2Fsites%2FSafety%2FShared%20Documents', '_blank');
+    window.open(
+      'https://tweetgarot.sharepoint.com/sites/Safety/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FSafety%2FShared%20Documents%2FIncident%20Report%20Form%20Fillable%2Epdf&parent=%2Fsites%2FSafety%2FShared%20Documents',
+      '_blank'
+    );
   };
 
-  const safetyResources = [
-    { name: 'Safety Manual', icon: '📖', description: 'Company safety policies and procedures' },
-    { name: 'OSHA Guidelines', icon: '📋', description: 'Federal safety regulations and compliance' },
-    { name: 'PPE Requirements', icon: '🦺', description: 'Personal protective equipment standards' },
-    { name: 'Emergency Procedures', icon: '🚨', description: 'Emergency response protocols' },
-  ];
-
-  const safetyStats = [
-    { label: 'Days Without Incident', value: '127', icon: '✅', color: '#10B981' },
-    { label: 'Safety Training Completed', value: '98%', icon: '📚', color: '#3B82F6' },
-    { label: 'Open Safety Reports', value: String(stats?.open ?? '—'), icon: '📝', color: '#F59E0B' },
-    { label: 'Inspections This Month', value: String(recentObs.filter(o => {
-      const d = new Date(o.date_of_observation + 'T00:00:00');
-      const now = new Date();
-      return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-    }).length), icon: '🔍', color: '#8B5CF6' },
-  ];
-
   return (
-    <div className="safety-dashboard">
+    <div className="sales-container">
       <div className="sales-page-header">
         <div className="sales-page-title">
           <div>
-            <Link to="/" style={{ color: '#6b7280', textDecoration: 'none', fontSize: '0.875rem', display: 'block', marginBottom: '0.5rem' }}>
+            <Link
+              to="/"
+              style={{ color: '#6b7280', textDecoration: 'none', fontSize: '0.875rem', display: 'block', marginBottom: '0.25rem' }}
+            >
               &larr; Back to Dashboard
             </Link>
             <h1>&#129466; Safety</h1>
@@ -57,162 +110,248 @@ const SafetyDashboard: React.FC = () => {
           </div>
         </div>
         <div className="sales-header-actions">
-          <button className="btn-sharepoint" onClick={handleOpenSharePoint}>
-            <span className="sharepoint-icon">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
-              </svg>
-            </span>
-            Open Safety SharePoint Portal
-            <span className="external-icon">&#8599;</span>
+          <button
+            onClick={handleOpenSharePoint}
+            className="sales-btn sales-btn-secondary"
+            style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" />
+            </svg>
+            Safety SharePoint ↗
           </button>
         </div>
       </div>
 
-      <div className="safety-alert">
-        <div className="alert-icon">⚠️</div>
-        <div className="alert-content">
-          <strong>Safety First!</strong>
-          <span>Remember: All incidents, near-misses, and safety concerns must be reported immediately.</span>
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: '8px',
+        padding: '10px 14px', marginBottom: '14px',
+        background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.4)',
+        borderRadius: '8px', fontSize: '13px', color: '#92400E',
+      }}>
+        <span>⚠️</span>
+        <span><strong>Safety First:</strong> All incidents, near-misses, and safety concerns must be reported immediately.</span>
+      </div>
+
+      <div className="sales-kpi-grid">
+        <div className="sales-kpi-card blue" style={{ cursor: 'pointer' }} onClick={() => navigate('/safety/calendar')}>
+          <div className="sales-kpi-label">Visits This Week</div>
+          <div className="sales-kpi-value">{visitsThisWeek}</div>
+          <div className="sales-kpi-trend" style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>next 7 days</div>
+        </div>
+        <div className="sales-kpi-card green" style={{ cursor: 'pointer' }} onClick={() => navigate('/safety/calendar')}>
+          <div className="sales-kpi-label">Completed This Month</div>
+          <div className="sales-kpi-value">{completedThisMonth}</div>
+          <div className="sales-kpi-trend" style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>
+            {today.toLocaleString('en-US', { month: 'long' })}
+          </div>
+        </div>
+        <div className="sales-kpi-card amber" style={{ cursor: 'pointer' }} onClick={() => navigate('/safety/calendar')}>
+          <div className="sales-kpi-label">Needs Kickoff Visit</div>
+          <div className="sales-kpi-value">{needsKickoffCount}</div>
+          <div className="sales-kpi-trend" style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>new projects</div>
+        </div>
+        <div className="sales-kpi-card purple">
+          <div className="sales-kpi-label">Open Observations</div>
+          <div className="sales-kpi-value">{obsStats?.open ?? '—'}</div>
+          <div className="sales-kpi-trend" style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>pending review</div>
         </div>
       </div>
 
-      <div className="safety-stats-grid">
-        {safetyStats.map((stat) => (
-          <div key={stat.label} className="safety-stat-card">
-            <div className="stat-icon" style={{ backgroundColor: `${stat.color}20`, color: stat.color }}>
-              {stat.icon}
-            </div>
-            <div className="stat-value" style={{ color: stat.color }}>{stat.value}</div>
-            <div className="stat-label">{stat.label}</div>
-          </div>
-        ))}
-      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '16px' }}>
 
-      <div className="safety-content-grid">
-        <div className="card safety-resources-card">
-          <h2>
-            <span className="card-icon">📚</span>
-            Safety Resources
-          </h2>
-          <div className="resources-list">
-            {safetyResources.map((resource) => (
-              <div key={resource.name} className="resource-item" onClick={handleOpenSharePoint}>
-                <div className="resource-icon">{resource.icon}</div>
-                <div className="resource-info">
-                  <div className="resource-name">{resource.name}</div>
-                  <div className="resource-desc">{resource.description}</div>
+        {/* Upcoming Visits */}
+        <div className="sales-chart-card">
+          <div className="sales-chart-header">
+            <div>
+              <div className="sales-chart-title">Upcoming Visits</div>
+              <div className="sales-chart-subtitle">Next 14 days · {sortedUpcoming.length} scheduled</div>
+            </div>
+            <button
+              className="sales-btn sales-btn-secondary"
+              style={{ fontSize: '12px', padding: '4px 10px' }}
+              onClick={() => navigate('/safety/calendar')}
+            >
+              Open Calendar →
+            </button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '360px', overflowY: 'auto' }}>
+            {sortedUpcoming.length === 0 ? (
+              <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px 16px', fontSize: '13px' }}>
+                No visits scheduled in the next 14 days
+              </div>
+            ) : sortedUpcoming.map(visit => (
+              <div
+                key={visit.id}
+                style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '10px 12px', background: 'var(--bg-dark)', borderRadius: '8px' }}
+              >
+                <div style={{ minWidth: '82px', flexShrink: 0 }}>
+                  <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                    {formatDate(visit.scheduled_date)}
+                  </div>
+                  {visit.end_date && visit.end_date !== visit.scheduled_date && (
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>– {formatDate(visit.end_date)}</div>
+                  )}
                 </div>
-                <div className="resource-arrow">→</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {visit.project_name ?? `Project #${visit.project_id}`}
+                  </div>
+                  {visit.project_number && (
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{visit.project_number}</div>
+                  )}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '3px', flexShrink: 0 }}>
+                  <span className={visitTypeBadge(visit.visit_type)}>
+                    {visitTypeLabel(visit.visit_type)}
+                  </span>
+                  {visit.assigned_to_name && (
+                    <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                      {visit.assigned_to_name.split(' ')[0]}
+                    </span>
+                  )}
+                </div>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="card safety-actions-card">
-          <h2>
-            <span className="card-icon">⚡</span>
-            Quick Actions
-          </h2>
-          <div className="actions-list">
-            <button className="action-btn action-btn-danger" onClick={handleOpenIncidentReport}>
-              <span className="action-icon">🚨</span>
-              Report an Incident
-            </button>
-            <button className="action-btn action-btn-warning" onClick={handleOpenSharePoint}>
-              <span className="action-icon">⚠️</span>
-              Report Near-Miss
-            </button>
-            <button className="action-btn action-btn-primary" onClick={() => navigate('/safety/calendar')}>
-              <span className="action-icon">📅</span>
-              Safety Calendar
-            </button>
-            <button className="action-btn action-btn-primary" onClick={() => navigate('/field')}>
-              <span className="action-icon">📝</span>
-              Submit Safety Observation
-            </button>
-            <button className="action-btn action-btn-secondary" onClick={handleOpenSharePoint}>
-              <span className="action-icon">📋</span>
-              View Safety Forms
-            </button>
-          </div>
-        </div>
-
-        <div className="card safety-training-card">
-          <h2>
-            <span className="card-icon">🎓</span>
-            Training & Certifications
-          </h2>
-          <div className="training-list">
-            <div className="training-item">
-              <div className="training-status status-complete">✓</div>
-              <div className="training-info">
-                <div className="training-name">OSHA 10-Hour Construction</div>
-                <div className="training-date">Completed: Jan 15, 2026</div>
-              </div>
-            </div>
-            <div className="training-item">
-              <div className="training-status status-complete">✓</div>
-              <div className="training-info">
-                <div className="training-name">First Aid/CPR Certification</div>
-                <div className="training-date">Expires: Jun 30, 2026</div>
-              </div>
-            </div>
-            <div className="training-item">
-              <div className="training-status status-pending">!</div>
-              <div className="training-info">
-                <div className="training-name">Confined Space Entry</div>
-                <div className="training-date">Due: Feb 1, 2026</div>
-              </div>
-            </div>
-            <div className="training-item">
-              <div className="training-status status-complete">✓</div>
-              <div className="training-info">
-                <div className="training-name">Fall Protection</div>
-                <div className="training-date">Completed: Dec 10, 2025</div>
-              </div>
+        {/* Projects Needing Attention */}
+        <div className="sales-chart-card">
+          <div className="sales-chart-header">
+            <div>
+              <div className="sales-chart-title">Needs Attention</div>
+              <div className="sales-chart-subtitle">By priority score</div>
             </div>
           </div>
-          <button className="btn btn-secondary" onClick={handleOpenSharePoint} style={{ marginTop: '1rem', width: '100%' }}>
-            View All Training →
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '300px', overflowY: 'auto' }}>
+            {attentionProjects.length === 0 ? (
+              <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px 16px', fontSize: '13px' }}>
+                All projects are up to date
+              </div>
+            ) : attentionProjects.map(project => (
+              <div key={project.id} style={{ padding: '10px 12px', background: 'var(--bg-dark)', borderRadius: '8px' }}>
+                <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {project.name}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{project.number}</span>
+                  {project.needs_kickoff ? (
+                    <span className="sales-stage-badge open">Kickoff Needed</span>
+                  ) : project.days_since_last_visit !== null ? (
+                    <span className="sales-stage-badge lost">{project.days_since_last_visit}d since visit</span>
+                  ) : (
+                    <span className="sales-stage-badge lead">No visits</span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+          <button
+            className="sales-btn sales-btn-secondary"
+            onClick={() => navigate('/safety/calendar')}
+            style={{ marginTop: '12px', width: '100%', justifyContent: 'center' }}
+          >
+            Schedule a Visit →
           </button>
         </div>
 
-        <div className="card safety-contacts-card">
-          <h2>
-            <span className="card-icon">📞</span>
-            Emergency Contacts
-          </h2>
-          <div className="contacts-list">
-            <div className="contact-item contact-emergency">
-              <div className="contact-icon">🚑</div>
-              <div className="contact-info">
-                <div className="contact-name">Emergency Services</div>
-                <div className="contact-number">911</div>
+        {/* Right column */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+
+          {/* Safety Team */}
+          <div className="sales-chart-card">
+            <div className="sales-chart-header">
+              <div>
+                <div className="sales-chart-title">Safety Team</div>
+                <div className="sales-chart-subtitle">{teamMembers.length} members</div>
               </div>
             </div>
-            <div className="contact-item">
-              <div className="contact-icon">🦺</div>
-              <div className="contact-info">
-                <div className="contact-name">Safety Director</div>
-                <div className="contact-number">(317) 555-0150</div>
-              </div>
-            </div>
-            <div className="contact-item">
-              <div className="contact-icon">🏢</div>
-              <div className="contact-info">
-                <div className="contact-name">Main Office</div>
-                <div className="contact-number">(317) 555-0100</div>
-              </div>
-            </div>
-            <div className="contact-item">
-              <div className="contact-icon">☠️</div>
-              <div className="contact-info">
-                <div className="contact-name">Poison Control</div>
-                <div className="contact-number">1-800-222-1222</div>
-              </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {teamMembers.length === 0 ? (
+                <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '24px', fontSize: '13px' }}>
+                  No team members configured
+                </div>
+              ) : teamMembers.map(member => (
+                <div
+                  key={member.id}
+                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 12px', background: 'var(--bg-dark)', borderRadius: '8px' }}
+                >
+                  <div style={{
+                    width: '28px', height: '28px', borderRadius: '50%', flexShrink: 0,
+                    background: member.color || '#6b7280',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    color: 'white', fontSize: '11px', fontWeight: 700,
+                  }}>
+                    {(member.first_name?.[0] ?? '') + (member.last_name?.[0] ?? '')}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px' }}>
+                      <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {member.full_name}
+                      </div>
+                      {member.mobile_phone && (
+                        <a
+                          href={`tel:${member.mobile_phone}`}
+                          style={{ fontSize: '13px', fontWeight: 600, color: 'var(--accent-blue)', textDecoration: 'none', flexShrink: 0 }}
+                        >
+                          {member.mobile_phone.replace(/\D/g, '').replace(/^1?(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3') || member.mobile_phone}
+                        </a>
+                      )}
+                    </div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {member.email}
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
+
+          {/* Quick Actions */}
+          <div className="sales-chart-card">
+            <div className="sales-chart-header">
+              <div className="sales-chart-title">Quick Actions</div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <button
+                className="sales-btn sales-btn-primary"
+                onClick={handleOpenIncidentReport}
+                style={{ justifyContent: 'center' }}
+              >
+                🚨 Report an Incident
+              </button>
+              <button
+                className="sales-btn sales-btn-secondary"
+                onClick={handleOpenSharePoint}
+                style={{ justifyContent: 'center' }}
+              >
+                ⚠️ Report Near-Miss
+              </button>
+              <button
+                className="sales-btn sales-btn-secondary"
+                onClick={() => navigate('/safety/calendar')}
+                style={{ justifyContent: 'center' }}
+              >
+                📅 Safety Calendar
+              </button>
+              <button
+                className="sales-btn sales-btn-secondary"
+                onClick={() => navigate('/field')}
+                style={{ justifyContent: 'center' }}
+              >
+                📝 Submit Observation
+              </button>
+              <button
+                className="sales-btn sales-btn-secondary"
+                onClick={handleOpenSharePoint}
+                style={{ justifyContent: 'center' }}
+              >
+                📋 View Safety Forms
+              </button>
+            </div>
+          </div>
+
         </div>
       </div>
     </div>
