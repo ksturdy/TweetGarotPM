@@ -65,6 +65,31 @@ const TIMEZONES = [
 
 const reportTypeLabel = (type: string) => REPORT_TYPES.find(r => r.value === type)?.label || type;
 
+const reportTypeBadgeStyle = (type: string): { background: string; color: string } => ({
+  background:
+    type === 'executive_report' ? 'rgba(0,35,86,0.1)' :
+    type === 'backlog_fit' ? 'rgba(139,92,246,0.1)' :
+    type === 'buyout_metric' ? 'rgba(245,158,11,0.1)' :
+    type === 'campaign' ? 'rgba(234,88,12,0.1)' :
+    type === 'opportunity_search' ? 'rgba(16,185,129,0.1)' :
+    type === 'weekly_sales' ? 'rgba(6,182,212,0.1)' :
+    type === 'labor_forecast' ? 'rgba(236,72,153,0.1)' :
+    type === 'projected_revenue' ? 'rgba(20,184,166,0.1)' :
+    type === 'pm_report' ? 'rgba(99,102,241,0.1)' :
+    type === 'phase_report' ? 'rgba(245,158,11,0.1)' : 'rgba(59,130,246,0.1)',
+  color:
+    type === 'executive_report' ? '#002356' :
+    type === 'backlog_fit' ? '#7c3aed' :
+    type === 'buyout_metric' ? '#d97706' :
+    type === 'campaign' ? '#ea580c' :
+    type === 'opportunity_search' ? '#059669' :
+    type === 'weekly_sales' ? '#0891b2' :
+    type === 'labor_forecast' ? '#db2777' :
+    type === 'projected_revenue' ? '#0d9488' :
+    type === 'pm_report' ? '#4338ca' :
+    type === 'phase_report' ? '#b45309' : '#2563eb',
+});
+
 const frequencyLabel = (freq: string, dow: number | null, dom: number | null) => {
   if (freq === 'daily') return 'Daily';
   if (freq === 'weekly') return `Weekly (${DAYS_OF_WEEK[dow ?? 0]}s)`;
@@ -329,6 +354,21 @@ const ScheduledReports: React.FC = () => {
     );
   }, [allUsers, users, form.recipient_user_ids]);
 
+  const groupedReports = useMemo(() => {
+    const groups = new Map<string, ScheduledReport[]>();
+    for (const report of reports) {
+      const type = report.report_type;
+      if (!groups.has(type)) groups.set(type, []);
+      groups.get(type)!.push(report);
+    }
+    const typeOrder = REPORT_TYPES.map(r => r.value);
+    return Array.from(groups.entries()).sort(([a], [b]) => {
+      const ia = typeOrder.indexOf(a);
+      const ib = typeOrder.indexOf(b);
+      return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+    });
+  }, [reports]);
+
   const openCreate = () => {
     setEditingId(null);
     setForm({ ...DEFAULT_FORM });
@@ -524,7 +564,29 @@ const ScheduledReports: React.FC = () => {
                 </td>
               </tr>
             ) : (
-              reports.map((report: ScheduledReport) => (
+              groupedReports.map(([type, groupReports]) => (
+                <React.Fragment key={type}>
+                  <tr>
+                    <td colSpan={9} style={{
+                      padding: '7px 16px',
+                      background: '#f1f5f9',
+                      borderTop: '2px solid #e2e8f0',
+                      borderBottom: '1px solid #e2e8f0',
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <span style={{
+                          padding: '2px 10px', borderRadius: '9999px', fontSize: '0.6875rem', fontWeight: 700,
+                          ...reportTypeBadgeStyle(type),
+                        }}>
+                          {reportTypeLabel(type)}
+                        </span>
+                        <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 400 }}>
+                          {groupReports.length} schedule{groupReports.length !== 1 ? 's' : ''}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                  {groupReports.map((report: ScheduledReport) => (
                 <tr key={report.id} style={{ opacity: report.is_enabled ? 1 : 0.55 }}>
                   <td>
                     <div style={{ fontWeight: 600, color: '#1e293b' }}>{report.name}</div>
@@ -532,22 +594,7 @@ const ScheduledReports: React.FC = () => {
                   <td>
                     <span style={{
                       padding: '3px 10px', borderRadius: '9999px', fontSize: '0.75rem', fontWeight: 600,
-                      background: report.report_type === 'executive_report' ? 'rgba(0,35,86,0.1)' :
-                        report.report_type === 'backlog_fit' ? 'rgba(139,92,246,0.1)' :
-                        report.report_type === 'buyout_metric' ? 'rgba(245,158,11,0.1)' :
-                        report.report_type === 'campaign' ? 'rgba(234,88,12,0.1)' :
-                        report.report_type === 'opportunity_search' ? 'rgba(16,185,129,0.1)' :
-                        report.report_type === 'weekly_sales' ? 'rgba(6,182,212,0.1)' :
-                        report.report_type === 'labor_forecast' ? 'rgba(236,72,153,0.1)' :
-                        report.report_type === 'projected_revenue' ? 'rgba(20,184,166,0.1)' : 'rgba(59,130,246,0.1)',
-                      color: report.report_type === 'executive_report' ? '#002356' :
-                        report.report_type === 'backlog_fit' ? '#7c3aed' :
-                        report.report_type === 'buyout_metric' ? '#d97706' :
-                        report.report_type === 'campaign' ? '#ea580c' :
-                        report.report_type === 'opportunity_search' ? '#059669' :
-                        report.report_type === 'weekly_sales' ? '#0891b2' :
-                        report.report_type === 'labor_forecast' ? '#db2777' :
-                        report.report_type === 'projected_revenue' ? '#0d9488' : '#2563eb',
+                      ...reportTypeBadgeStyle(report.report_type),
                     }}>
                       {reportTypeLabel(report.report_type)}
                     </span>
@@ -656,6 +703,8 @@ const ScheduledReports: React.FC = () => {
                     </div>
                   </td>
                 </tr>
+                  ))}
+                </React.Fragment>
               ))
             )}
           </tbody>
