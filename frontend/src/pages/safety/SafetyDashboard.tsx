@@ -347,7 +347,7 @@ const SafetyDashboard: React.FC = () => {
                 onClick={handleOpenSharePoint}
                 style={{ justifyContent: 'center' }}
               >
-                📋 View Safety Forms
+                📋 Safety Home
               </button>
             </div>
           </div>
