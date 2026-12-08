@@ -62,8 +62,12 @@ async function buildData(tenantId) {
           THEN SUM(ps.gross_profit_dollars) / SUM(ps.projected_revenue) * 100
           ELSE 0 END as avg_gm_pct,
         (SELECT max_date FROM latest) as snapshot_date
-      FROM project_snapshots ps, latest
+      FROM project_snapshots ps
+      JOIN latest ON true
+      LEFT JOIN vp_contracts vc ON vc.linked_project_id = ps.project_id
       WHERE ps.tenant_id = $1 AND ps.snapshot_date = latest.max_date
+        AND (vc.bill_method IS NULL OR vc.bill_method = ''
+             OR UPPER(TRIM(vc.bill_method)) NOT IN ('T & M', 'T&M'))
     `, [tenantId]),
 
     // 3. Backlog by market
@@ -231,6 +235,8 @@ async function buildData(tenantId) {
       JOIN vp_contracts vc ON vc.linked_project_id = p.id
       WHERE p.tenant_id = $1
         AND p.status IN ('Open', 'Soft-Closed')
+        AND (vc.bill_method IS NULL OR vc.bill_method = ''
+             OR UPPER(TRIM(vc.bill_method)) NOT IN ('T & M', 'T&M'))
     `, [tenantId]),
 
     // 13. Avg % complete when projects first turned cash-flow positive (all-time, from snapshots)

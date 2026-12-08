@@ -56,6 +56,8 @@ async function buildCashFlowData(tenantId, filters = {}) {
      LEFT JOIN customers oc ON p.owner_customer_id = oc.id
      LEFT JOIN vp_contracts vc ON vc.linked_project_id = p.id
      WHERE p.tenant_id = $1
+       AND (vc.bill_method IS NULL OR vc.bill_method = ''
+            OR UPPER(TRIM(vc.bill_method)) NOT IN ('T & M', 'T&M'))
      ORDER BY p.number ASC`,
     [tenantId]
   );

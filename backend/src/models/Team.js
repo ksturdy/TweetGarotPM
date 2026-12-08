@@ -725,6 +725,8 @@ class Team {
         FROM projects p
         LEFT JOIN vp_contracts vc ON vc.linked_project_id = p.id
         WHERE p.tenant_id = $1 AND p.manager_id = ANY($2) AND p.status = ANY($3)
+          AND (vc.bill_method IS NULL OR vc.bill_method = ''
+               OR UPPER(TRIM(vc.bill_method)) NOT IN ('T & M', 'T&M'))
       `, [tenantId, employeeIds, statuses]);
     }
 
@@ -1355,6 +1357,8 @@ class Team {
         FROM projects p
         LEFT JOIN vp_contracts vc ON vc.linked_project_id = p.id
         WHERE p.tenant_id = $1 AND p.manager_id = ANY($2) AND p.status = 'Open'
+          AND (vc.bill_method IS NULL OR vc.bill_method = ''
+               OR UPPER(TRIM(vc.bill_method)) NOT IN ('T & M', 'T&M'))
       `, [tenantId, employeeIds]),
 
       db.query(`

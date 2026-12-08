@@ -99,8 +99,11 @@ async function buildReportData(tenantId, requestedDate) {
     FROM project_snapshots ps
     JOIN projects p ON ps.project_id = p.id
     LEFT JOIN employees e ON p.manager_id = e.id
+    LEFT JOIN vp_contracts vc ON vc.linked_project_id = p.id
     WHERE ps.tenant_id = $1
       AND ps.snapshot_date = $2
+      AND (vc.bill_method IS NULL OR vc.bill_method = ''
+           OR UPPER(TRIM(vc.bill_method)) NOT IN ('T & M', 'T&M'))
   `;
 
   // Run all queries in parallel: snapshots + new jobs/opportunities/estimates
