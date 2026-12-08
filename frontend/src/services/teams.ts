@@ -165,8 +165,9 @@ export const METRIC_DEFINITIONS = [
   { key: 'buyout_remaining',   label: 'Buyout Remaining',    format: 'currency' },
   { key: 'backlog_6mo',        label: 'Backlog 6 Mo Out',    format: 'currency' },
   { key: 'backlog_r12',        label: 'Backlog 12 Mo Out',   format: 'currency' },
+  { key: 'rolling_12_backlog', label: 'Rolling 12 Backlog',  format: 'currency' },
   { key: 'swag_amount',        label: 'SWAG $',              format: 'currency' },
-  { key: 'swag_pct',          label: 'SWAG %',              format: 'percent'  },
+  { key: 'swag_pct',           label: 'SWAG %',              format: 'percent'  },
 ] as const;
 
 export type MetricKey = typeof METRIC_DEFINITIONS[number]['key'];

@@ -1061,54 +1061,103 @@ class Team {
   }
 
   static async _computeSwagAmount(teamId, tenantId, employeeIds) {
-    if (!employeeIds || employeeIds.length === 0) return null;
+    if (!employeeIds || employeeIds.length === 0) return { amount: null, pct: null, rolling12Backlog: null };
 
-    const today = new Date();
+    const VistaData = require('./VistaData');
+    const { buildRevenueProjections, getDurationForValue } = require('../utils/forecastProjections');
+    const { getContourMultipliers } = require('../utils/phaseScheduleContours');
+
+    const today      = new Date();
+    const nowMonth   = new Date(today.getFullYear(), today.getMonth(), 1);
     const currentYear = today.getFullYear();
     const rolling12End = new Date(today);
     rolling12End.setFullYear(rolling12End.getFullYear() + 1);
+    const r12EndMonth = new Date(rolling12End.getFullYear(), rolling12End.getMonth(), 1);
 
-    const [backlogRes, awardedRes, goalsRes] = await Promise.all([
-      db.query(`
-        SELECT COALESCE(SUM(backlog_val), 0) AS total_backlog
-        FROM (
-          SELECT DISTINCT ON (p.id)
-            CASE WHEN vc.id IS NOT NULL
-              THEN COALESCE(vc.backlog, 0) + COALESCE(vc.ipd_amount, 0)
-              ELSE COALESCE(p.backlog, 0)
-            END AS backlog_val
-          FROM projects p
-          LEFT JOIN vp_contracts vc ON vc.linked_project_id = p.id
-          WHERE p.tenant_id = $1 AND p.manager_id = ANY($2) AND p.status = 'Open'
-          ORDER BY p.id, vc.id DESC NULLS LAST
-        ) sub
-      `, [tenantId, employeeIds]),
+    // ── Rolling 12 Backlog via Vista projection engine ────────────────────────
+    const teamContractRes = await db.query(`
+      SELECT DISTINCT vc.contract_number
+      FROM vp_contracts vc
+      JOIN vp_employees ve
+        ON ve.employee_number = NULLIF(vc.employee_number, '')::integer
+        AND ve.linked_employee_id IS NOT NULL
+      JOIN team_members tm ON tm.employee_id = ve.linked_employee_id
+      WHERE vc.tenant_id = $1 AND tm.team_id = $2
+    `, [tenantId, teamId]);
+    const teamContractNumbers = new Set(teamContractRes.rows.map(r => r.contract_number));
 
-      db.query(`
-        SELECT COALESCE(SUM(COALESCE(o.estimated_value, 0)), 0)::numeric AS total_value
-        FROM opportunities o
-        JOIN pipeline_stages ps ON o.stage_id = ps.id
-        WHERE o.tenant_id = $1
-          AND ps.name = 'Awarded'
-          AND o.awarded_status IS NULL
-          AND o.assigned_to = ANY($2)
-          AND (o.estimated_start_date IS NULL OR o.estimated_start_date <= $3)
-      `, [tenantId, employeeIds, rolling12End]),
+    const allContracts = await VistaData.getAllContracts({}, tenantId);
+    const teamContracts = allContracts.filter(c => teamContractNumbers.has(c.contract_number));
+    const { projections: revenueProjections } = buildRevenueProjections(teamContracts, { status: 'all' }, {});
 
-      db.query(`
-        SELECT year, revenue_goal FROM team_annual_goals
-        WHERE team_id = $1 AND tenant_id = $2 AND year IN ($3, $4)
-      `, [teamId, tenantId, currentYear, currentYear + 1]),
-    ]);
+    let rolling12Backlog = 0;
+    for (const proj of revenueProjections) {
+      for (const [key, revenue] of proj.monthlyRevenue) {
+        if (key.length !== 7) continue;
+        const y = parseInt(key.slice(0, 4));
+        const m = parseInt(key.slice(5, 7));
+        const monthDate = new Date(y, m - 1, 1);
+        if (monthDate >= nowMonth && monthDate < r12EndMonth) rolling12Backlog += revenue;
+      }
+    }
 
-    const totalBacklog    = Number(backlogRes.rows[0].total_backlog);
-    const rolling12Awarded = Number(awardedRes.rows[0].total_value);
-    const goalsByYear     = {};
+    // ── Rolling 12 Awarded via opportunity distribution ───────────────────────
+    function oppMonthOffset(dateStr) {
+      if (!dateStr) return null;
+      const s = typeof dateStr === 'string' ? dateStr : new Date(dateStr).toISOString().slice(0, 10);
+      const d = new Date(s.slice(0, 10) + 'T12:00:00');
+      if (isNaN(d.getTime())) return null;
+      return (d.getFullYear() - today.getFullYear()) * 12 + (d.getMonth() - today.getMonth());
+    }
+
+    const oppsRes = await db.query(`
+      SELECT o.estimated_value, o.estimated_start_date, o.estimated_end_date,
+             o.estimated_duration_days, o.user_adjusted_start_date,
+             o.user_adjusted_duration_months, o.contour_type
+      FROM opportunities o
+      JOIN pipeline_stages ps ON o.stage_id = ps.id
+      WHERE o.tenant_id = $1 AND ps.name = 'Awarded' AND o.awarded_status IS NULL
+        AND o.assigned_to = ANY($2)
+    `, [tenantId, employeeIds]);
+
+    let rolling12Awarded = 0;
+    for (const opp of oppsRes.rows) {
+      const value = Number(opp.estimated_value || 0);
+      if (value <= 0) continue;
+      const startOff = Math.max(0,
+        oppMonthOffset(opp.user_adjusted_start_date) ?? oppMonthOffset(opp.estimated_start_date) ?? 0
+      );
+      let duration;
+      if (opp.user_adjusted_duration_months) {
+        duration = Math.max(1, Number(opp.user_adjusted_duration_months));
+      } else if (opp.estimated_end_date) {
+        const endOff = oppMonthOffset(opp.estimated_end_date);
+        duration = endOff != null ? Math.max(1, endOff - startOff) : getDurationForValue(value);
+      } else if (opp.estimated_duration_days) {
+        duration = Math.max(1, Math.round(Number(opp.estimated_duration_days) / 30));
+      } else {
+        duration = getDurationForValue(value);
+      }
+      const multipliers = getContourMultipliers(duration, opp.contour_type || 'flat');
+      const baseMonthly = value / duration;
+      for (let i = 0; i < duration; i++) {
+        const monthDate = new Date(nowMonth.getFullYear(), nowMonth.getMonth() + startOff + i, 1);
+        if (monthDate >= nowMonth && monthDate < r12EndMonth) rolling12Awarded += baseMonthly * multipliers[i];
+      }
+    }
+
+    // ── Annual goals & rolling 12 goal ────────────────────────────────────────
+    const goalsRes = await db.query(`
+      SELECT year, revenue_goal FROM team_annual_goals
+      WHERE team_id = $1 AND tenant_id = $2 AND year IN ($3, $4)
+    `, [teamId, tenantId, currentYear, currentYear + 1]);
+
+    const goalsByYear = {};
     for (const r of goalsRes.rows) goalsByYear[r.year] = r.revenue_goal !== null ? Number(r.revenue_goal) : null;
 
-    const yearEnd  = new Date(currentYear, 11, 31);
-    const daysRemCY = Math.max(0, Math.round((yearEnd        - today)                              / 86400000));
-    const daysInNY  = Math.max(0, Math.round((rolling12End   - new Date(currentYear + 1, 0, 1))   / 86400000));
+    const yearEnd   = new Date(currentYear, 11, 31);
+    const daysRemCY = Math.max(0, Math.round((yearEnd - today) / 86400000));
+    const daysInNY  = Math.max(0, Math.round((rolling12End - new Date(currentYear + 1, 0, 1)) / 86400000));
 
     const cyGoal = goalsByYear[currentYear]     ?? null;
     const nyGoal = goalsByYear[currentYear + 1] ?? null;
@@ -1119,9 +1168,9 @@ class Team {
       rolling12Goal = Math.round((daysRemCY / 365) * cyGoal);
     }
 
-    const amount = rolling12Goal !== null ? rolling12Goal - totalBacklog - rolling12Awarded : null;
+    const amount = rolling12Goal !== null ? rolling12Goal - rolling12Backlog - rolling12Awarded : null;
     const pct    = rolling12Goal !== null && rolling12Goal > 0 ? (amount / rolling12Goal) * 100 : null;
-    return { amount, pct };
+    return { amount, pct, rolling12Backlog };
   }
 
   static async _computeBacklog6mo(tenantId, managerIds) {
@@ -1202,10 +1251,11 @@ class Team {
         return (Number(metrics.cashFlow?.positive_count ?? 0) / total) * 100;
       },
       buyout_remaining:   () => Number(metrics.buyout?.total_buyout_remaining ?? 0),
-      backlog_6mo:        () => metrics.backlog6mo  !== undefined ? metrics.backlog6mo  : null,
-      backlog_r12:        () => metrics.backlog12mo !== undefined ? metrics.backlog12mo : null,
-      swag_amount:        () => metrics.swagAmount  !== undefined ? metrics.swagAmount  : null,
-      swag_pct:           () => metrics.swagPct     !== undefined ? metrics.swagPct     : null,
+      backlog_6mo:        () => metrics.backlog6mo       !== undefined ? metrics.backlog6mo       : null,
+      backlog_r12:        () => metrics.backlog12mo      !== undefined ? metrics.backlog12mo      : null,
+      rolling_12_backlog: () => metrics.rolling12Backlog !== undefined ? metrics.rolling12Backlog : null,
+      swag_amount:        () => metrics.swagAmount       !== undefined ? metrics.swagAmount       : null,
+      swag_pct:           () => metrics.swagPct          !== undefined ? metrics.swagPct          : null,
     };
     return map[key] ? map[key]() : null;
   }
@@ -1246,7 +1296,7 @@ class Team {
         this._computeBacklog6mo(tenantId, employeeIds),
         this._computeSwagAmount(memberTeamId, tenantId, employeeIds),
       ]);
-      return { ...metrics, backlog6mo: backlogs.backlog6mo, backlog12mo: backlogs.backlog12mo, swagAmount: swag.amount, swagPct: swag.pct };
+      return { ...metrics, backlog6mo: backlogs.backlog6mo, backlog12mo: backlogs.backlog12mo, swagAmount: swag.amount, swagPct: swag.pct, rolling12Backlog: swag.rolling12Backlog };
     }
 
     if (!memberId) {
@@ -1256,7 +1306,7 @@ class Team {
         this._computeBacklog6mo(tenantId, employeeIds),
         this._computeSwagAmount(teamId, tenantId, employeeIds),
       ]);
-      return { ...metrics, backlog6mo: backlogs.backlog6mo, backlog12mo: backlogs.backlog12mo, swagAmount: swag.amount, swagPct: swag.pct };
+      return { ...metrics, backlog6mo: backlogs.backlog6mo, backlog12mo: backlogs.backlog12mo, swagAmount: swag.amount, swagPct: swag.pct, rolling12Backlog: swag.rolling12Backlog };
     }
 
     // Individual member: look up their employee_id via user_id
