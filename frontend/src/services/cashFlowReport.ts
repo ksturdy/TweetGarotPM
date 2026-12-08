@@ -29,6 +29,7 @@ export interface CashFlowProject {
   approved_changes?: number;
   change_order_count?: number;
   percent_complete?: number;
+  bill_method?: string;
 }
 
 export interface GmTrendProject {
@@ -65,6 +66,7 @@ export interface CashFlowPdfFilters {
   pm?: string;
   department?: string;
   market?: string;
+  bill_method?: string;
   search?: string;
   team?: string;
   scheduleName?: string;

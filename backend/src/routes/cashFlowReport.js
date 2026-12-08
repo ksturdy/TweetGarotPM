@@ -44,6 +44,7 @@ async function buildCashFlowData(tenantId, filters = {}) {
        vc.pending_change_orders,
        vc.approved_changes,
        vc.change_order_count,
+       vc.bill_method,
        CASE
          WHEN vc.projected_cost > 0 THEN (vc.actual_cost / vc.projected_cost)
          ELSE NULL
@@ -76,6 +77,12 @@ async function buildCashFlowData(tenantId, filters = {}) {
   }
   if (filters.market && filters.market !== 'all') {
     rows = rows.filter(r => r.market === filters.market);
+  }
+  if (filters.bill_method && filters.bill_method !== 'all') {
+    const methods = filters.bill_method.split(',').map(s => s.trim()).filter(Boolean);
+    if (methods.length > 0) {
+      rows = rows.filter(r => methods.includes(r.bill_method));
+    }
   }
   if (filters.team) {
     const Team = require('../models/Team');
@@ -121,6 +128,7 @@ router.get('/pdf-download', async (req, res) => {
       pm: req.query.pm,
       department: req.query.department,
       market: req.query.market,
+      bill_method: req.query.bill_method,
       search: req.query.search,
       team: req.query.team,
     };
@@ -159,6 +167,7 @@ router.get('/email-draft', async (req, res) => {
       pm: req.query.pm,
       department: req.query.department,
       market: req.query.market,
+      bill_method: req.query.bill_method,
       search: req.query.search,
       team: req.query.team,
     };

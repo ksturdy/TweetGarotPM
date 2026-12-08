@@ -113,12 +113,19 @@ const CashFlowReport: React.FC = () => {
   const [pmFilter, setPmFilter] = useState<string>('all');
   const [departmentFilter, setDepartmentFilter] = useState<string>('all');
   const [marketFilter, setMarketFilter] = useState<string>('all');
+  const [billMethodFilter, setBillMethodFilter] = useState<string[]>([]);
+  const [billMethodDropdownOpen, setBillMethodDropdownOpen] = useState(false);
+  const billMethodDropdownRef = useRef<HTMLDivElement>(null);
+  const billMethodDefaultApplied = useRef(false);
   const [teamFilter, setTeamFilter] = useState<string>(initialTeam);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (statusDropdownRef.current && !statusDropdownRef.current.contains(e.target as Node)) {
         setStatusDropdownOpen(false);
+      }
+      if (billMethodDropdownRef.current && !billMethodDropdownRef.current.contains(e.target as Node)) {
+        setBillMethodDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handler);
@@ -174,6 +181,21 @@ const CashFlowReport: React.FC = () => {
     [...new Set(projects.map(p => p.market).filter(Boolean))].sort() as string[],
     [projects]
   );
+  const uniqueBillMethods = useMemo(() =>
+    [...new Set(projects.map(p => p.bill_method).filter(Boolean))].sort() as string[],
+    [projects]
+  );
+
+  // On first data load, default to all bill methods except T&M variants
+  useEffect(() => {
+    if (!billMethodDefaultApplied.current && uniqueBillMethods.length > 0) {
+      billMethodDefaultApplied.current = true;
+      const nonTm = uniqueBillMethods.filter(m => !/^t\s*[&]?\s*m$/i.test(m.trim()));
+      if (nonTm.length > 0 && nonTm.length < uniqueBillMethods.length) {
+        setBillMethodFilter(nonTm);
+      }
+    }
+  }, [uniqueBillMethods]);
 
   // Filter
   const filteredProjects = useMemo(() => {
@@ -182,6 +204,7 @@ const CashFlowReport: React.FC = () => {
       if (pmFilter !== 'all' && p.manager_name !== pmFilter) return false;
       if (departmentFilter !== 'all' && p.department_number !== departmentFilter) return false;
       if (marketFilter !== 'all' && p.market !== marketFilter) return false;
+      if (billMethodFilter.length > 0 && !billMethodFilter.includes(p.bill_method ?? '')) return false;
       if (teamFilter !== 'all' && teamEmployeeIds.length > 0 && !teamEmployeeIds.includes(Number(p.manager_id))) return false;
 
       if (searchTerm) {
@@ -197,7 +220,7 @@ const CashFlowReport: React.FC = () => {
       }
       return true;
     });
-  }, [projects, statusFilter, pmFilter, departmentFilter, marketFilter, teamFilter, teamEmployeeIds, searchTerm]);
+  }, [projects, statusFilter, pmFilter, departmentFilter, marketFilter, billMethodFilter, teamFilter, teamEmployeeIds, searchTerm]);
 
   // Sort
   const sortedProjects = useMemo(() => {
@@ -371,6 +394,7 @@ const CashFlowReport: React.FC = () => {
         pm: pmFilter !== 'all' ? pmFilter : undefined,
         department: departmentFilter !== 'all' ? departmentFilter : undefined,
         market: marketFilter !== 'all' ? marketFilter : undefined,
+        bill_method: billMethodFilter.length > 0 ? billMethodFilter.join(',') : undefined,
         search: searchTerm || undefined,
         team: teamFilter !== 'all' ? teamFilter : undefined,
         scheduleName: teamName ? `${teamName} Cash Flow` : undefined,
@@ -384,13 +408,15 @@ const CashFlowReport: React.FC = () => {
 
   const DEFAULT_STATUSES = ['Open', 'Soft-Closed'];
   const statusChanged = statusFilter.length !== DEFAULT_STATUSES.length || !DEFAULT_STATUSES.every(s => statusFilter.includes(s));
-  const anyFilterActive = statusChanged || pmFilter !== 'all' || departmentFilter !== 'all' || marketFilter !== 'all' || teamFilter !== 'all' || !!searchTerm;
+  const billMethodChanged = billMethodFilter.length !== uniqueBillMethods.length;
+  const anyFilterActive = statusChanged || pmFilter !== 'all' || departmentFilter !== 'all' || marketFilter !== 'all' || billMethodChanged || teamFilter !== 'all' || !!searchTerm;
 
   const clearAllFilters = () => {
     setStatusFilter(DEFAULT_STATUSES);
     setPmFilter('all');
     setDepartmentFilter('all');
     setMarketFilter('all');
+    setBillMethodFilter([]);
     setTeamFilter('all');
     setSearchTerm('');
   };
@@ -717,6 +743,54 @@ const CashFlowReport: React.FC = () => {
             {uniqueMarkets.map(m => <option key={m} value={m}>{m}</option>)}
           </select>
         </div>
+        <div style={{ minWidth: '160px', position: 'relative' }} ref={billMethodDropdownRef}>
+          <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#64748b', marginBottom: '0.25rem', textTransform: 'uppercase' }}>Bill Method</label>
+          <button
+            type="button"
+            onClick={() => setBillMethodDropdownOpen(o => !o)}
+            style={{
+              width: '100%', padding: '0.5rem 0.75rem', fontSize: '0.875rem',
+              background: '#fff', border: '1px solid #d1d5db', borderRadius: 6,
+              textAlign: 'left', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+              color: '#374151',
+            }}
+          >
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {billMethodFilter.length === 0 ? 'All Methods' : billMethodFilter.join(', ')}
+            </span>
+            <span style={{ fontSize: '0.65rem', marginLeft: 4, color: '#9ca3af' }}>▾</span>
+          </button>
+          {billMethodDropdownOpen && (
+            <div style={{
+              position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 200,
+              background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8,
+              padding: '0.4rem 0', minWidth: '100%', boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
+            }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0.35rem 0.75rem', cursor: 'pointer', fontSize: '0.85rem', color: '#64748b', borderBottom: '1px solid #f1f5f9' }}>
+                <input
+                  type="checkbox"
+                  checked={billMethodFilter.length === 0}
+                  onChange={() => setBillMethodFilter([])}
+                />
+                All Methods
+              </label>
+              {uniqueBillMethods.map(m => (
+                <label key={m} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0.35rem 0.75rem', cursor: 'pointer', fontSize: '0.85rem', color: '#1e293b' }}>
+                  <input
+                    type="checkbox"
+                    checked={billMethodFilter.includes(m)}
+                    onChange={() => {
+                      setBillMethodFilter(prev =>
+                        prev.includes(m) ? prev.filter(x => x !== m) : [...prev, m]
+                      );
+                    }}
+                  />
+                  {m}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
         {anyFilterActive && (
           <button className="sales-filter-btn" onClick={clearAllFilters} style={{ padding: '0.5rem 1rem', height: 'fit-content' }}>
             Clear All
@@ -725,7 +799,7 @@ const CashFlowReport: React.FC = () => {
       </div>
 
       {/* Table */}
-      <div className="sales-table-section" style={{ position: 'relative', overflow: 'hidden' }}>
+      <div className="sales-table-section" style={{ position: 'relative' }}>
         {/* Gradient accent bar at top of table section */}
         <div style={{
           position: 'absolute', top: 0, left: 0, right: 0, height: '3px',
@@ -739,21 +813,22 @@ const CashFlowReport: React.FC = () => {
             </span>
           </div>
         </div>
+        <div className="sales-table-scroll-wrapper">
         <table className="sales-table" style={{ tableLayout: 'fixed', width: '100%' }}>
           <colgroup>
-            <col style={{ width: '4.5%' }} />   {/* # */}
+            <col style={{ width: '4%' }} />     {/* # */}
             <col style={{ width: '17%' }} />    {/* Project */}
-            <col style={{ width: '10%' }} />    {/* PM */}
-            <col style={{ width: '8.5%' }} />   {/* Contract Value */}
-            <col style={{ width: '8%' }} />     {/* Earned Rev */}
+            <col style={{ width: '8%' }} />     {/* PM */}
+            <col style={{ width: '8%' }} />     {/* Contract Value */}
+            <col style={{ width: '7.5%' }} />   {/* Earned Rev */}
             <col style={{ width: '7.5%' }} />   {/* Billed */}
             <col style={{ width: '7.5%' }} />   {/* Received */}
             <col style={{ width: '7%' }} />     {/* Open AR */}
             <col style={{ width: '8%' }} />     {/* Cash Flow */}
-            <col style={{ width: '7.5%' }} />   {/* % Comp */}
+            <col style={{ width: '6%' }} />     {/* % Comp */}
             <col style={{ width: '4.5%' }} />   {/* GM% */}
             <col style={{ width: '7%' }} />     {/* Backlog */}
-            <col style={{ width: '5%' }} />     {/* Status */}
+            <col style={{ width: '8%' }} />     {/* Status */}
           </colgroup>
           <thead>
             <tr>
@@ -869,8 +944,8 @@ const CashFlowReport: React.FC = () => {
                     <td>
                       <span style={{
                         display: 'inline-flex', alignItems: 'center', gap: '5px',
-                        padding: '3px 10px', borderRadius: '9999px',
-                        fontSize: '0.75rem', fontWeight: 600,
+                        padding: '3px 8px', borderRadius: '9999px',
+                        fontSize: '0.72rem', fontWeight: 600, whiteSpace: 'nowrap',
                         background: p.status === 'Open' ? 'rgba(16, 185, 129, 0.12)'
                           : p.status === 'Soft-Closed' ? 'rgba(245, 158, 11, 0.12)'
                           : 'rgba(107, 114, 128, 0.12)',
@@ -931,6 +1006,7 @@ const CashFlowReport: React.FC = () => {
             </tfoot>
           )}
         </table>
+        </div>
       </div>
     </div>
   );
