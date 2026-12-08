@@ -109,13 +109,17 @@ export const ProjectSidebarItem: React.FC<Props> = React.memo(({ project, visitC
           ⏱ {project.remaining_hours > 0 ? `${Math.round(project.remaining_hours).toLocaleString()} hrs` : '—'}
         </span>
         <span title={project.last_visit_date ? `Last visit: ${project.last_visit_date}` : 'No prior visits'}>
-          👁 {formatDaysAgo(project.days_since_last_visit)}
+          👁 {(project.completed_count ?? 0) > 0
+            ? `${project.completed_count} visit${project.completed_count !== 1 ? 's' : ''}`
+            : 'Never visited'}
         </span>
-        {visitCount > 0 && (
-          <span style={{ marginLeft: 'auto', background: '#dbeafe', color: '#1d4ed8', padding: '1px 6px', borderRadius: '8px', fontWeight: 700 }}>
-            {visitCount} scheduled
-          </span>
-        )}
+        <span style={{ marginLeft: 'auto', display: 'flex', gap: '4px' }}>
+          {visitCount > 0 && (
+            <span style={{ background: '#dbeafe', color: '#1d4ed8', padding: '1px 6px', borderRadius: '8px', fontWeight: 700 }}>
+              {visitCount} scheduled
+            </span>
+          )}
+        </span>
       </div>
     </div>
   );

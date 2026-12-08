@@ -294,7 +294,12 @@ const SafetyVisit = {
     let q = `
       WITH rem_hours AS (
         SELECT pc.linked_project_id AS project_id,
-               COALESCE(SUM(GREATEST(0, pc.est_hours - pc.jtd_hours)), 0) AS remaining_hours
+               GREATEST(0,
+                 CASE WHEN SUM(pc.jtd_cost) > 0
+                 THEN (SUM(pc.projected_cost) * SUM(pc.jtd_hours) / SUM(pc.jtd_cost)) - SUM(pc.jtd_hours)
+                 ELSE SUM(pc.est_hours - pc.jtd_hours)
+                 END
+               ) AS remaining_hours
         FROM vp_phase_codes pc
         WHERE pc.tenant_id = $1
           AND pc.cost_type = 1
@@ -303,7 +308,7 @@ const SafetyVisit = {
       ),
       last_visit AS (
         SELECT project_id,
-               MAX(completed_date) AS last_visit_date,
+               MAX(COALESCE(completed_date, CASE WHEN status = 'completed' THEN scheduled_date END)) AS last_visit_date,
                COUNT(*) FILTER (WHERE status = 'completed') AS completed_count
         FROM safety_visits
         WHERE tenant_id = $1
