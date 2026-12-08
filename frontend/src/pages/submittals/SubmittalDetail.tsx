@@ -478,7 +478,7 @@ const SubmittalDetail: React.FC = () => {
 
         {uploadMutation.isError && (
           <div className="error-message" style={{ marginBottom: '1rem' }}>
-            Upload failed. Please try again.
+            {(uploadMutation.error as any)?.response?.data?.error || 'Upload failed. Please try again.'}
           </div>
         )}
 

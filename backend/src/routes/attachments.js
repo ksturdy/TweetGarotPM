@@ -21,13 +21,18 @@ const upload = createUploadMiddleware({
     'image/heic',
     'image/heif',
     'image/webp',
+    'image/tiff',
     'application/pdf',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
     'application/vnd.ms-excel', // .xls
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document', // .docx
     'application/msword', // .doc
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation', // .pptx
+    'application/vnd.ms-powerpoint', // .ppt
+    'text/plain', // .txt
+    'text/csv', // .csv
   ],
-  maxSize: 20 * 1024 * 1024, // 20MB
+  maxSize: 50 * 1024 * 1024, // 50MB
 });
 
 // Get all attachments for a project, grouped by entity — for local folder sync
@@ -192,8 +197,17 @@ router.get('/:entityType/:entityId', async (req, res, next) => {
   }
 });
 
-// Upload attachment
-router.post('/:entityType/:entityId', upload.single('file'), async (req, res, next) => {
+// Upload attachment — multer errors are caught here and returned as 400
+router.post('/:entityType/:entityId', (req, res, next) => {
+  upload.single('file')(req, res, (err) => {
+    if (err) {
+      // multer.MulterError (LIMIT_FILE_SIZE, etc.) or custom fileFilter error
+      const isValidationError = err.code === 'LIMIT_FILE_SIZE' || err.message?.startsWith('Invalid file type');
+      return res.status(isValidationError ? 400 : 500).json({ error: err.message || 'Upload failed' });
+    }
+    next();
+  });
+}, async (req, res, next) => {
   try {
     const { entityType, entityId } = req.params;
 

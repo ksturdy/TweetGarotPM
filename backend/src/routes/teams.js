@@ -637,40 +637,54 @@ router.get('/:id/revenue-pipeline', async (req, res) => {
     const currentYear = today.getFullYear();
     const years       = [currentYear, currentYear + 1, currentYear + 2, currentYear + 3];
 
-    // ── 1. Backlog: rolling-12 secured ───────────────────────────────────────
-    const backlogRes = await db.query(`
-      SELECT COALESCE(SUM(backlog_val), 0) AS total_backlog
-      FROM (
-        SELECT DISTINCT ON (p.id)
-          CASE WHEN vc.id IS NOT NULL
-            THEN COALESCE(vc.backlog, 0) + COALESCE(vc.ipd_amount, 0)
-            ELSE COALESCE(p.backlog, 0)
-          END AS backlog_val
-        FROM projects p
-        LEFT JOIN vp_contracts vc ON vc.linked_project_id = p.id
-        WHERE p.tenant_id = $1 AND p.manager_id = ANY($2) AND p.status = 'Open'
-        ORDER BY p.id, vc.id DESC NULLS LAST
-      ) sub
-    `, [req.tenantId, employeeIds]);
-    const totalBacklog = Number(backlogRes.rows[0].total_backlog);
+    // ── 1 & 2. Secured revenue: use the same Vista projection engine as the Rolling 12
+    // and Budget reports so that backlog is distributed across months by project
+    // start/end dates and contour — giving accurate by-year and rolling-12 totals.
+    const VistaData = require('../models/VistaData');
+    const { buildRevenueProjections } = require('../utils/forecastProjections');
 
-    // ── 2. Secured by calendar year (contract value by project start year) ───
-    const securedYearRes = await db.query(`
-      SELECT year, SUM(contract_value)::numeric AS secured
-      FROM (
-        SELECT DISTINCT ON (p.id)
-          EXTRACT(YEAR FROM COALESCE(p.start_date, p.created_at))::int AS year,
-          COALESCE(vc.contract_amount, p.contract_value, 0)::numeric    AS contract_value
-        FROM projects p
-        LEFT JOIN vp_contracts vc ON vc.linked_project_id = p.id
-        WHERE p.tenant_id = $1 AND p.manager_id = ANY($2)
-          AND p.status = ANY(ARRAY['Open','Soft-Closed'])
-        ORDER BY p.id, vc.id DESC NULLS LAST
-      ) sub
-      GROUP BY year
-    `, [req.tenantId, employeeIds]);
+    const teamContractRes = await db.query(`
+      SELECT DISTINCT vc.contract_number
+      FROM vp_contracts vc
+      JOIN vp_employees ve
+        ON ve.employee_number = NULLIF(vc.employee_number, '')::integer
+        AND ve.linked_employee_id IS NOT NULL
+      JOIN team_members tm ON tm.employee_id = ve.linked_employee_id
+      WHERE vc.tenant_id = $1 AND tm.team_id = $2
+    `, [req.tenantId, req.params.id]);
+    const teamContractNumbers = new Set(teamContractRes.rows.map(r => r.contract_number));
+
+    const allContracts = await VistaData.getAllContracts({}, req.tenantId);
+    const teamContracts = allContracts.filter(c => teamContractNumbers.has(c.contract_number));
+
+    const { projections: revenueProjections } = buildRevenueProjections(
+      teamContracts,
+      { status: 'all' },
+      {}
+    );
+
+    // buildRevenueProjections writes YYYY-MM keys for every month AND an additional
+    // YYYY year key for months beyond 12. We aggregate using only YYYY-MM keys to
+    // avoid double-counting, and filter Rolling 12 to months within [now, now+12].
+    const nowMonth       = new Date(today.getFullYear(), today.getMonth(), 1);
+    const rolling12End   = new Date(today);
+    rolling12End.setFullYear(rolling12End.getFullYear() + 1);
+    const r12EndMonth    = new Date(rolling12End.getFullYear(), rolling12End.getMonth(), 1);
+
+    let totalBacklog = 0;
     const securedByYear = {};
-    for (const r of securedYearRes.rows) securedByYear[r.year] = Number(r.secured);
+    for (const year of years) securedByYear[year] = 0;
+
+    for (const proj of revenueProjections) {
+      for (const [key, revenue] of proj.monthlyRevenue) {
+        if (key.length !== 7) continue; // skip YYYY year keys — same data already in YYYY-MM
+        const y = parseInt(key.slice(0, 4));
+        const m = parseInt(key.slice(5, 7));
+        const monthDate = new Date(y, m - 1, 1);
+        if (monthDate >= nowMonth && monthDate < r12EndMonth) totalBacklog += revenue;
+        if (securedByYear[y] !== undefined) securedByYear[y] += revenue;
+      }
+    }
 
     // ── 3. Annual goals ──────────────────────────────────────────────────────
     const goalsRes = await db.query(`
@@ -683,40 +697,74 @@ router.get('/:id/revenue-pipeline', async (req, res) => {
     }
 
     // ── 4. Awarded Not in Vista (stage=Awarded, awarded_status IS NULL) ──────
-    // Per-year grouping (null start date → current year)
-    // Rolling 12 = any opp with start_date within next 12 months OR no start date
-    const rolling12End = new Date(today);
-    rolling12End.setFullYear(rolling12End.getFullYear() + 1);
+    // Distribute each opportunity's value across months using the same start/duration/
+    // contour logic as the Rolling 12 report, then sum into rolling-12 and year buckets.
+    const { getDurationForValue } = require('../utils/forecastProjections');
+    const { getContourMultipliers } = require('../utils/phaseScheduleContours');
+
+    function oppMonthOffset(dateStr) {
+      if (!dateStr) return null;
+      const s = typeof dateStr === 'string' ? dateStr : new Date(dateStr).toISOString().slice(0, 10);
+      const d = new Date(s.slice(0, 10) + 'T12:00:00');
+      if (isNaN(d.getTime())) return null;
+      return (d.getFullYear() - today.getFullYear()) * 12 + (d.getMonth() - today.getMonth());
+    }
 
     let awardedByYear = {};
+    for (const year of years) awardedByYear[year] = 0;
     let rolling12Awarded = 0;
 
     if (employeeIds.length > 0) {
-      const awardedYearRes = await db.query(`
+      const oppsRes = await db.query(`
         SELECT
-          COALESCE(EXTRACT(YEAR FROM estimated_start_date)::int, $3) AS year,
-          SUM(COALESCE(estimated_value, 0))::numeric AS total_value
+          o.estimated_value,
+          o.estimated_start_date,
+          o.estimated_end_date,
+          o.estimated_duration_days,
+          o.user_adjusted_start_date,
+          o.user_adjusted_duration_months,
+          o.contour_type
         FROM opportunities o
         JOIN pipeline_stages ps ON o.stage_id = ps.id
         WHERE o.tenant_id = $1
           AND ps.name = 'Awarded'
           AND o.awarded_status IS NULL
           AND o.assigned_to = ANY($2)
-        GROUP BY COALESCE(EXTRACT(YEAR FROM estimated_start_date)::int, $3)
-      `, [req.tenantId, employeeIds, currentYear]);
-      for (const r of awardedYearRes.rows) awardedByYear[r.year] = Number(r.total_value);
+      `, [req.tenantId, employeeIds]);
 
-      const awardedR12Res = await db.query(`
-        SELECT SUM(COALESCE(estimated_value, 0))::numeric AS total_value
-        FROM opportunities o
-        JOIN pipeline_stages ps ON o.stage_id = ps.id
-        WHERE o.tenant_id = $1
-          AND ps.name = 'Awarded'
-          AND o.awarded_status IS NULL
-          AND o.assigned_to = ANY($2)
-          AND (estimated_start_date IS NULL OR estimated_start_date <= $3)
-      `, [req.tenantId, employeeIds, rolling12End]);
-      rolling12Awarded = Number(awardedR12Res.rows[0]?.total_value ?? 0);
+      for (const opp of oppsRes.rows) {
+        const value = Number(opp.estimated_value || 0);
+        if (value <= 0) continue;
+
+        const startOff = Math.max(0,
+          oppMonthOffset(opp.user_adjusted_start_date) ??
+          oppMonthOffset(opp.estimated_start_date) ??
+          0
+        );
+
+        let duration;
+        if (opp.user_adjusted_duration_months) {
+          duration = Math.max(1, Number(opp.user_adjusted_duration_months));
+        } else if (opp.estimated_end_date) {
+          const endOff = oppMonthOffset(opp.estimated_end_date);
+          duration = endOff != null ? Math.max(1, endOff - startOff) : getDurationForValue(value);
+        } else if (opp.estimated_duration_days) {
+          duration = Math.max(1, Math.round(Number(opp.estimated_duration_days) / 30));
+        } else {
+          duration = getDurationForValue(value);
+        }
+
+        const multipliers = getContourMultipliers(duration, opp.contour_type || 'flat');
+        const baseMonthly = value / duration;
+
+        for (let i = 0; i < duration; i++) {
+          const monthDate = new Date(nowMonth.getFullYear(), nowMonth.getMonth() + startOff + i, 1);
+          const monthRevenue = baseMonthly * multipliers[i];
+          const y = monthDate.getFullYear();
+          if (monthDate >= nowMonth && monthDate < r12EndMonth) rolling12Awarded += monthRevenue;
+          if (awardedByYear[y] !== undefined) awardedByYear[y] += monthRevenue;
+        }
+      }
     }
 
     // ── 5. Rolling-12 prorated goal ──────────────────────────────────────────
