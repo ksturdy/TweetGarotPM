@@ -1,8 +1,12 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { format, addDays, parseISO, differenceInDays, isSameDay } from 'date-fns';
 import { VisitBar, LANE_H } from './VisitBar';
 import type { SafetyVisit } from '../../services/safetyVisits';
+
+export interface GridHandle {
+  scrollToToday: () => void;
+}
 
 interface Props {
   weekStarts: Date[];
@@ -125,20 +129,12 @@ const WeekRow = React.memo<{
   memberColorMap: Record<number, string>;
 }>(({ weekStart, segments, today, isCurrentWeek, monthShade, onVisitClick, onResizeVisit, onDeleteVisit, memberColorMap }) => {
   const gridRef = useRef<HTMLDivElement>(null);
-  const rowRef = useRef<HTMLDivElement>(null);
   const numLanes = segments.length > 0 ? Math.max(...segments.map(s => s.lane)) + 1 : 0;
   const rowH = Math.max(MIN_ROW_H, numLanes * LANE_H + 8);
   const shade = MONTH_SHADES[monthShade];
 
-  // Scroll this week into view on first mount
-  useEffect(() => {
-    if (isCurrentWeek) {
-      rowRef.current?.scrollIntoView({ block: 'start' });
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
   return (
-    <div ref={rowRef} style={{ display: 'flex', minHeight: `${rowH}px` }}>
+    <div data-current-week={isCurrentWeek ? 'true' : undefined} style={{ display: 'flex', minHeight: `${rowH}px` }}>
       {/* Week label */}
       <div style={{
         width: `${LABEL_W}px`,
@@ -200,15 +196,33 @@ const WeekRow = React.memo<{
   );
 });
 
-export const SafetyCalendarGrid: React.FC<Props> = ({
+export const SafetyCalendarGrid = forwardRef<GridHandle, Props>(({
   weekStarts,
   visits,
   onVisitClick,
   onResizeVisit,
   onDeleteVisit,
   memberColorMap,
-}) => {
+}, ref) => {
   const today = new Date();
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const scrollToToday = useCallback(() => {
+    const container = containerRef.current;
+    const currentWeekEl = container?.querySelector<HTMLElement>('[data-current-week]');
+    if (!container || !currentWeekEl) return;
+    const containerRect = container.getBoundingClientRect();
+    const rowRect = currentWeekEl.getBoundingClientRect();
+    const offset = rowRect.top - containerRect.top + container.scrollTop;
+    container.scrollTop = Math.max(0, offset - 4 * MIN_ROW_H);
+  }, []);
+
+  useImperativeHandle(ref, () => ({ scrollToToday }), [scrollToToday]);
+
+  useEffect(() => {
+    const timer = setTimeout(scrollToToday, 50);
+    return () => clearTimeout(timer);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const segmentsByWeek = React.useMemo(
     () => weekStarts.map(ws => computeWeekSegments(visits, ws)),
@@ -216,7 +230,7 @@ export const SafetyCalendarGrid: React.FC<Props> = ({
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
+    <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
       {/* Sticky day-of-week header */}
       <div style={{
         display: 'flex',
@@ -271,7 +285,7 @@ export const SafetyCalendarGrid: React.FC<Props> = ({
       })}
     </div>
   );
-};
+});
 
 function startOfCurrentWeek(today: Date): Date {
   const d = new Date(today);

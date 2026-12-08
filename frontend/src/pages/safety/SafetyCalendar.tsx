@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -20,6 +20,8 @@ import { teamsApi } from '../../services/teams';
 import { departmentsApi } from '../../services/departments';
 import { ProjectSidebarItem } from '../../components/safety/ProjectSidebarItem';
 import { SafetyCalendarGrid } from '../../components/safety/SafetyCalendarGrid';
+import type { GridHandle } from '../../components/safety/SafetyCalendarGrid';
+import SearchableSelect from '../../components/SearchableSelect';
 import { VisitReportDrawer } from '../../components/safety/VisitReportDrawer';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import { SeriesScopeModal } from '../../components/safety/SeriesScopeModal';
@@ -122,6 +124,8 @@ const SafetyCalendar: React.FC = () => {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [activeItem, setActiveItem] = useState<ActiveItem | null>(null);
 
+  const gridRef = useRef<GridHandle>(null);
+
   const sensors = useSensors(useSensor(LeftClickOnlyPointerSensor, { activationConstraint: { distance: 5 } }));
 
   const statuses = [
@@ -195,9 +199,9 @@ const SafetyCalendar: React.FC = () => {
     Math.max(5, ...Object.values(visitCountByProject)),
   [visitCountByProject]);
 
-  const pmNames = React.useMemo(() => {
+  const pmOptions = React.useMemo(() => {
     const names = new Set(projects.map(p => p.manager_name).filter(Boolean) as string[]);
-    return Array.from(names).sort();
+    return Array.from(names).sort().map(name => ({ value: name, label: name }));
   }, [projects]);
 
   const sidebarProjects = React.useMemo(() => {
@@ -381,17 +385,14 @@ const SafetyCalendar: React.FC = () => {
           ))}
         </select>
 
-        <input
-          type="text"
-          list="pm-names-list"
-          placeholder="All PMs"
+        <SearchableSelect
+          options={pmOptions}
           value={pmFilter}
-          onChange={e => setPmFilter(e.target.value)}
-          style={{ ...selectStyle, width: '160px', fontSize: '12px' }}
+          onChange={setPmFilter}
+          placeholder="All PMs"
+          compact
+          style={{ width: '160px' }}
         />
-        <datalist id="pm-names-list">
-          {pmNames.map(name => <option key={name} value={name} />)}
-        </datalist>
 
         {/* Status checkboxes */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12px', color: '#374151' }}>
@@ -659,15 +660,36 @@ const SafetyCalendar: React.FC = () => {
               </div>
             </div>
 
-            {/* Right: scrollable calendar */}
-            <SafetyCalendarGrid
-              weekStarts={allWeekStarts}
-              visits={filteredVisits}
-              onVisitClick={setSelectedVisit}
-              onResizeVisit={handleResizeVisit}
-              onDeleteVisit={handleDeleteVisit}
-              memberColorMap={memberColorMap}
-            />
+            {/* Right: today button + scrollable calendar */}
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+              <div style={{ flexShrink: 0, display: 'flex', justifyContent: 'center', padding: '5px 0', background: '#fff', borderBottom: '1px solid #e5e7eb' }}>
+                <button
+                  onClick={() => gridRef.current?.scrollToToday()}
+                  style={{
+                    padding: '4px 18px',
+                    borderRadius: '20px',
+                    border: '1.5px solid #002356',
+                    background: '#002356',
+                    color: '#fff',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    letterSpacing: '0.03em',
+                  }}
+                >
+                  Today
+                </button>
+              </div>
+              <SafetyCalendarGrid
+                ref={gridRef}
+                weekStarts={allWeekStarts}
+                visits={filteredVisits}
+                onVisitClick={setSelectedVisit}
+                onResizeVisit={handleResizeVisit}
+                onDeleteVisit={handleDeleteVisit}
+                memberColorMap={memberColorMap}
+              />
+            </div>
 
             {/* Drag overlay */}
             <DragOverlay dropAnimation={null}>
