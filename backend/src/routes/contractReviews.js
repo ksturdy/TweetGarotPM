@@ -159,12 +159,12 @@ Example format:
     }
 
     console.log('[Contract Analysis] API key configured:', !!apiKey);
-    console.log('[Contract Analysis] Using model: claude-sonnet-4-5-20250929');
+    console.log('[Contract Analysis] Using model: claude-sonnet-5-5');
     console.log('[Contract Analysis] Sending request to Claude API...');
 
     const startTime = Date.now();
     const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-5-5',
       max_tokens: 16384, // Increased to 16K to handle contracts with many findings
       system: systemPrompt,
       messages: [

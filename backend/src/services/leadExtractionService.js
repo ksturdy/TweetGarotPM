@@ -102,7 +102,7 @@ async function extractLeadData(emailData) {
     const userPrompt = buildExtractionPrompt(emailData);
 
     const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-5-5',
       max_tokens: 2000,
       temperature: 0.2, // Low temperature for consistent extraction
       system: SYSTEM_PROMPT,

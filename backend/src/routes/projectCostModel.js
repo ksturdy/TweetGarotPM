@@ -283,7 +283,7 @@ Only include equipment types where you found actual evidence. Do not guess or in
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
     const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-5-5',
       max_tokens: 4096,
       temperature: 0.1,
       system: systemPrompt,
@@ -411,7 +411,7 @@ Search the web to find its square footage, building type, and other construction
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
     const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-6',
+      model: 'claude-sonnet-5-5',
       max_tokens: 2048,
       system: systemPrompt,
       tools: [{

@@ -503,7 +503,7 @@ Labor Forecast (peak headcount by horizon):
   try {
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-5-5',
       max_tokens: 1500,
       system: `You are Titan, an AI analyst for Tweet Garot Mechanical, a commercial HVAC and plumbing contractor. Generate an executive Company Health narrative. Return ONLY a valid JSON object (no markdown, no extra text) with these exact keys:
 - "overview": 2-3 paragraph executive summary of overall company health, leading with the most important insight

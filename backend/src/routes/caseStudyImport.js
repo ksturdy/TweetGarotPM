@@ -196,7 +196,7 @@ IMPORTANT:
 - Respond with ONLY valid JSON. No markdown code fences. No commentary.`;
 
   const message = await anthropic.messages.create({
-    model: 'claude-sonnet-4-5-20250929',
+    model: 'claude-sonnet-5-5',
     max_tokens: 4096,
     system: systemPrompt,
     messages: [

@@ -348,7 +348,7 @@ router.post('/generate', async (req, res, next) => {
     }
 
     const response = await callAnthropicWithRetry({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-5-5',
       max_tokens: 16000,
       system: SYSTEM_PROMPT,
       tools: [webSearchTool],

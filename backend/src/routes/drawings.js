@@ -372,7 +372,7 @@ RESPONSE FORMAT - Return ONLY a valid JSON array:
         .join('\n\n');
 
       const response = await anthropic.messages.create({
-        model: 'claude-sonnet-4-5-20250929',
+        model: 'claude-sonnet-5-5',
         max_tokens: 4096,
         temperature: 0.1,
         system: systemPrompt,
