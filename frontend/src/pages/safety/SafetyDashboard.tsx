@@ -337,7 +337,7 @@ const SafetyDashboard: React.FC = () => {
               </button>
               <button
                 className="sales-btn sales-btn-secondary"
-                onClick={() => navigate('/field')}
+                onClick={() => window.open('https://forms.cloud.microsoft/pages/responsepage.aspx?id=_HPklJrWd0Wg5UW3JIVFlO71YL64s9RGmedH7RU9UnhURVk3NkdLUjVYR05NWjBETkFIUUo2U01XMSQlQCN0PWcu&route=shorturl', '_blank')}
                 style={{ justifyContent: 'center' }}
               >
                 📝 Submit Observation
