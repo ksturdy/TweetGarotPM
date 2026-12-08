@@ -323,7 +323,7 @@ const SafetyDashboard: React.FC = () => {
               </button>
               <button
                 className="sales-btn sales-btn-secondary"
-                onClick={handleOpenSharePoint}
+                onClick={() => window.open('https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=_HPklJrWd0Wg5UW3JIVFlO71YL64s9RGmedH7RU9UnhUOFcwSDJNUVpPSjZMS00zUE1ZNzFCUTU1MSQlQCN0PWcu', '_blank')}
                 style={{ justifyContent: 'center' }}
               >
                 ⚠️ Report Near-Miss
