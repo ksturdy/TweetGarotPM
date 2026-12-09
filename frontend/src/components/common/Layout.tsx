@@ -75,7 +75,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       if (data.message.sender_id === user?.id) return;
       const name = `${data.message.sender_first_name} ${data.message.sender_last_name}`.trim();
       const preview = data.message.body?.length > 60 ? data.message.body.slice(0, 57) + '...' : data.message.body;
-      toast.info(`${name}: ${preview}`);
+      toast.info(`${name}: ${preview}`, 'Titan Messenger');
     };
     socket.on('dm:receive', handleReceive);
     return () => { socket.off('dm:receive', handleReceive); };

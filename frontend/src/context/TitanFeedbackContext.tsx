@@ -9,6 +9,7 @@ interface ToastItem {
   id: number;
   message: string;
   type: ToastType;
+  title?: string;
   exiting?: boolean;
 }
 
@@ -22,10 +23,10 @@ interface ConfirmOptions {
 
 interface TitanFeedbackContextValue {
   toast: {
-    success: (message: string) => void;
-    error: (message: string) => void;
-    warning: (message: string) => void;
-    info: (message: string) => void;
+    success: (message: string, title?: string) => void;
+    error: (message: string, title?: string) => void;
+    warning: (message: string, title?: string) => void;
+    info: (message: string, title?: string) => void;
   };
   confirm: (options: ConfirmOptions | string) => Promise<boolean>;
 }
@@ -68,19 +69,19 @@ export const TitanFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, []);
 
-  const showToast = useCallback((message: string, type: ToastType) => {
+  const showToast = useCallback((message: string, type: ToastType, title?: string) => {
     const id = nextToastId++;
-    setToasts(prev => [...prev, { id, message, type }]);
+    setToasts(prev => [...prev, { id, message, type, title }]);
     const duration = type === 'error' ? 6000 : type === 'info' ? 7000 : 4000;
     const timer = setTimeout(() => dismissToast(id), duration);
     timersRef.current.set(id, timer);
   }, [dismissToast]);
 
   const toast = {
-    success: (msg: string) => showToast(msg, 'success'),
-    error: (msg: string) => showToast(msg, 'error'),
-    warning: (msg: string) => showToast(msg, 'warning'),
-    info: (msg: string) => showToast(msg, 'info'),
+    success: (msg: string, title?: string) => showToast(msg, 'success', title),
+    error: (msg: string, title?: string) => showToast(msg, 'error', title),
+    warning: (msg: string, title?: string) => showToast(msg, 'warning', title),
+    info: (msg: string, title?: string) => showToast(msg, 'info', title),
   };
 
   // ── Confirm ──
@@ -129,7 +130,7 @@ export const TitanFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({
                 )}
               </div>
               <div className="titan-toast__content">
-                <span className="titan-toast__brand">Titan</span>
+                <span className="titan-toast__brand">{t.title || 'Titan'}</span>
                 <p className="titan-toast__message">{t.message}</p>
               </div>
               <button className="titan-toast__close" onClick={(e) => { e.stopPropagation(); dismissToast(t.id); }}>
