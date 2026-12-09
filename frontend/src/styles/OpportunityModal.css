@@ -608,6 +608,37 @@
   color: #9ca3af;
 }
 
+.te-tbl.te-trade-tbl th {
+  text-align: center;
+}
+
+.te-trade-tbl .te-col-shop {
+  padding-left: 28px;
+  border-left: 1px solid #e5e7eb;
+}
+
+.te-trade-tbl .te-col-rate {
+  padding-left: 16px;
+  border-left: 1px solid #e5e7eb;
+}
+
+.te-trade-tbl .te-col-rate input {
+  width: 46px;
+  padding: 2px 3px;
+  border: 1px solid #e5e7eb;
+  border-radius: 3px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-family: inherit;
+  text-align: right;
+  outline: none;
+}
+
+.te-trade-tbl .te-col-rate input:focus {
+  border-color: #667eea;
+  box-shadow: 0 0 0 1px rgba(102, 126, 234, 0.15);
+}
+
 .te-sf-detail td {
   padding: 0 1px 1px;
 }
@@ -1154,7 +1185,7 @@
 }
 
 .estimate-main {
-  flex: 0 0 520px;
+  flex: 0 0 660px;
   padding: 1.25rem 1.5rem;
   overflow-y: auto;
 }

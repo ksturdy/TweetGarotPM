@@ -308,8 +308,10 @@ const TitanEstimate: React.FC<TitanEstimateProps> = ({ opportunityId, estimatedV
     const costPctSum = p.labor_pct + p.material_pct + p.subcontracts_pct + p.rentals_pct + p.mep_equip_pct + p.general_conditions_pct;
     const tradePctSum = trades.reduce((s, t) => s + t.tPct, 0);
     const totalHrs = trades.reduce((s, t) => s + t.hrs, 0);
+    const totalShopHrs = trades.reduce((s, t) => s + t.shopHrs, 0);
+    const totalFieldHrs = trades.reduce((s, t) => s + t.fieldHrs, 0);
 
-    return { laborAmt, materialAmt, subAmt, rentAmt, mepAmt, gcAmt, costTotal, marginAmt, marginPct, costBase, ev, trades, costPctSum, tradePctSum, totalHrs };
+    return { laborAmt, materialAmt, subAmt, rentAmt, mepAmt, gcAmt, costTotal, marginAmt, marginPct, costBase, ev, trades, costPctSum, tradePctSum, totalHrs, totalShopHrs, totalFieldHrs };
   }, [estimatedValue, pct]);
 
   if (!estimatedValue) {
@@ -367,54 +369,53 @@ const TitanEstimate: React.FC<TitanEstimateProps> = ({ opportunityId, estimatedV
       </div>
 
       <table className="te-tbl te-trade-tbl">
-        <thead><tr><th></th><th>%</th><th className="r">Amount</th><th className="r">Hours</th><th>Shop%</th></tr></thead>
+        <thead>
+          <tr>
+            <th></th>
+            <th>% of Total Hrs</th>
+            <th>Total Hrs</th>
+            <th className="te-col-shop">Shop%</th>
+            <th>Shop Hrs</th>
+            <th>Field Hrs</th>
+            <th className="te-col-rate">$/hr</th>
+            <th>Total Cost</th>
+          </tr>
+        </thead>
         <tbody>
           {calc.trades.map(t => {
             const trade = TRADES.find(tr => tr.key === t.key)!;
             return (
-              <React.Fragment key={t.key}>
-                <tr className={`te-trade-row ${!t.enabled ? 'te-disabled' : ''}`}>
-                  <td className="te-tn">
-                    <label className="te-trade-check">
-                      <input type="checkbox" checked={t.enabled} onChange={() => toggleTrade(t.key)} />
-                      {trade.label}
-                    </label>
-                  </td>
-                  <td>{t.enabled && <PercentInput value={pct[`${t.key}_labor_pct` as keyof OpportunityEstimateData] as number} onChange={(v) => updateField(`${t.key}_labor_pct` as keyof OpportunityEstimateData, v)} variant="required" />}</td>
-                  <td className="r">{t.enabled ? fmtCur(t.amt) : '—'}</td>
-                  <td className="r">{t.enabled ? fmtHrs(t.hrs) : '—'}</td>
-                  <td>{t.enabled && <PercentInput value={pct[`${t.key}_shop_pct` as keyof OpportunityEstimateData] as number} onChange={(v) => updateField(`${t.key}_shop_pct` as keyof OpportunityEstimateData, v)} variant="required" />}</td>
-                </tr>
-                {t.enabled && (
-                  <tr className="te-sf-detail">
-                    <td></td>
-                    <td colSpan={4}>
-                      <span className="te-sf-info">Shop {fmtHrs(t.shopHrs)} / Field {fmtHrs(t.fieldHrs)} hrs</span>
-                    </td>
-                  </tr>
-                )}
-              </React.Fragment>
+              <tr key={t.key} className={`te-trade-row ${!t.enabled ? 'te-disabled' : ''}`}>
+                <td className="te-tn">
+                  <label className="te-trade-check">
+                    <input type="checkbox" checked={t.enabled} onChange={() => toggleTrade(t.key)} />
+                    {trade.label}
+                  </label>
+                </td>
+                <td>{t.enabled && <PercentInput value={pct[`${t.key}_labor_pct` as keyof OpportunityEstimateData] as number} onChange={(v) => updateField(`${t.key}_labor_pct` as keyof OpportunityEstimateData, v)} variant="required" />}</td>
+                <td className="r">{t.enabled ? fmtHrs(t.hrs) : '—'}</td>
+                <td className="te-col-shop">{t.enabled && <PercentInput value={pct[`${t.key}_shop_pct` as keyof OpportunityEstimateData] as number} onChange={(v) => updateField(`${t.key}_shop_pct` as keyof OpportunityEstimateData, v)} variant="required" />}</td>
+                <td className="r">{t.enabled ? fmtHrs(t.shopHrs) : '—'}</td>
+                <td className="r">{t.enabled ? fmtHrs(t.fieldHrs) : '—'}</td>
+                <td className="te-col-rate">{t.enabled && <RateInput value={pct[`${t.key}_labor_rate` as keyof OpportunityEstimateData] as number} onChange={(v) => updateField(`${t.key}_labor_rate` as keyof OpportunityEstimateData, v)} />}</td>
+                <td className="r">{t.enabled ? fmtCur(t.amt) : '—'}</td>
+              </tr>
             );
           })}
         </tbody>
         <tfoot>
           <tr className="te-tbl-total">
-            <td>Total</td><td></td><td></td><td className="r"><strong>{fmtHrs(calc.totalHrs)}</strong></td><td></td>
+            <td>Total</td>
+            <td></td>
+            <td className="r"><strong>{fmtHrs(calc.totalHrs)}</strong></td>
+            <td className="te-col-shop"></td>
+            <td className="r"><strong>{fmtHrs(calc.totalShopHrs)}</strong></td>
+            <td className="r"><strong>{fmtHrs(calc.totalFieldHrs)}</strong></td>
+            <td className="te-col-rate"></td>
+            <td className="r"><strong>{fmtCur(calc.laborAmt)}</strong></td>
           </tr>
         </tfoot>
       </table>
-
-      {/* Labor Rates */}
-      <div className="te-rates">
-        <span className="te-sec-hdr">Rates $/hr</span>
-        <div className="te-rates-row">
-          {TRADES.map(t => (
-            <label key={t.key}>{t.key.toUpperCase()} $
-              <RateInput value={pct[`${t.key}_labor_rate` as keyof OpportunityEstimateData] as number} onChange={(v) => updateField(`${t.key}_labor_rate` as keyof OpportunityEstimateData, v)} />
-            </label>
-          ))}
-        </div>
-      </div>
 
       {saveMutation.isPending && <div className="te-saving">Saving...</div>}
     </div>
