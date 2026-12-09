@@ -63,7 +63,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   });
 
   useEffect(() => {
-    document.title = 'TITAN PM';
+    document.title = 'Titan PM';
   }, []);
 
   // Toast when a DM arrives and the chat panel is closed
