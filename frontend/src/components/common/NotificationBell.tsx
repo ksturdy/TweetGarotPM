@@ -5,6 +5,7 @@ import NotificationsIcon from '@mui/icons-material/Notifications';
 import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import { notificationsApi, Notification } from '../../services/notifications';
+import { getSocket } from '../../services/socket';
 import './NotificationBell.css';
 
 const ENTITY_ICONS: Record<string, string> = {
@@ -12,6 +13,7 @@ const ENTITY_ICONS: Record<string, string> = {
   field_issue: 'Issue',
   daily_report: 'Report',
   feedback: 'Feedback',
+  direct_message: 'DM',
 };
 
 function timeAgo(dateStr: string): string {
@@ -65,6 +67,18 @@ const NotificationBell: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['notifications-list'] });
     },
   });
+
+  // Refresh bell instantly when a new notification arrives via socket
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return;
+    const handler = () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications-list'] });
+    };
+    socket.on('notification:new', handler);
+    return () => { socket.off('notification:new', handler); };
+  }, [queryClient]);
 
   // Close dropdown when clicking outside
   useEffect(() => {

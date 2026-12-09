@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const Presence = require('../models/Presence');
 const DirectMessage = require('../models/DirectMessage');
+const Notification = require('../models/Notification');
 
 // In-memory map: userId -> Set<socketId> (one user can have multiple tabs)
 const userSockets = new Map();
@@ -73,8 +74,10 @@ function setupSocketIO(io) {
         message.sender_first_name = socket.user.firstName;
         message.sender_last_name = socket.user.lastName;
 
-        // Emit to all participants
+        // Emit to all participants and create in-app notifications for recipients
         const participants = await DirectMessage.getParticipants(convId);
+        const senderName = `${socket.user.firstName} ${socket.user.lastName}`.trim();
+
         for (const p of participants) {
           const sockets = userSockets.get(p.user_id);
           if (sockets) {
@@ -84,6 +87,30 @@ function setupSocketIO(io) {
                 message,
               });
             }
+          }
+
+          // Notify recipients (not the sender)
+          if (p.user_id !== userId) {
+            Notification.create({
+              tenantId,
+              userId: p.user_id,
+              entityType: 'direct_message',
+              entityId: convId,
+              eventType: 'new_message',
+              title: `New message from ${senderName}`,
+              message: message.body.length > 80 ? message.body.slice(0, 77) + '...' : message.body,
+              link: null,
+              createdBy: userId,
+              emailSent: false,
+            }).then(notif => {
+              // Push to recipient's sockets so the bell refreshes instantly
+              const recipientSockets = userSockets.get(p.user_id);
+              if (recipientSockets) {
+                for (const sid of recipientSockets) {
+                  io.to(sid).emit('notification:new', { notification: notif });
+                }
+              }
+            }).catch(err => console.error('[Socket] DM notification create failed:', err.message));
           }
         }
 

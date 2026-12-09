@@ -1,7 +1,12 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../context/AuthContext';
+import { useTitanFeedback } from '../../context/TitanFeedbackContext';
 import { useSocket } from '../../hooks/useSocket';
+import { getSocket } from '../../services/socket';
+import { dmApi } from '../../services/directMessages';
+import { notificationsApi } from '../../services/notifications';
 import ScrollToTop from './ScrollToTop';
 import Sidebar from './Sidebar';
 import ProjectModuleSidebar from './ProjectModuleSidebar';
@@ -23,6 +28,7 @@ const PROJECT_SIDEBAR_COLLAPSED_KEY = 'project-modules-sidebar-collapsed';
 
 const Layout: React.FC<LayoutProps> = ({ children }) => {
   const { user, tenant, logout } = useAuth();
+  const { toast } = useTitanFeedback();
   const location = useLocation();
   useSocket(); // Initialize WebSocket connection
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -43,6 +49,39 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   }, []);
 
   const [lastVistaSync, setLastVistaSync] = useState<string | null>(null);
+
+  // Unread counts for tab title badge (shares cache with ChatButton + NotificationBell)
+  const { data: dmCountData } = useQuery({
+    queryKey: ['dm-unread-count'],
+    queryFn: () => dmApi.getUnreadCount().then(r => r.data),
+    refetchInterval: 30000,
+  });
+  const { data: notifCountData } = useQuery({
+    queryKey: ['notifications-unread-count'],
+    queryFn: () => notificationsApi.getUnreadCount().then(r => r.data),
+    refetchInterval: 15000,
+  });
+
+  // Update browser tab title with combined unread count
+  useEffect(() => {
+    const total = (dmCountData?.count ?? 0) + (notifCountData?.count ?? 0);
+    document.title = total > 0 ? `(${total}) TITAN PM` : 'TITAN PM';
+  }, [dmCountData, notifCountData]);
+
+  // Toast when a DM arrives and the chat panel is closed
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return;
+    const handleReceive = (data: { conversationId: number; message: { sender_id: number; sender_first_name: string; sender_last_name: string; body: string } }) => {
+      if (chatOpen) return;
+      if (data.message.sender_id === user?.id) return;
+      const name = `${data.message.sender_first_name} ${data.message.sender_last_name}`.trim();
+      const preview = data.message.body?.length > 60 ? data.message.body.slice(0, 57) + '...' : data.message.body;
+      toast.info(`${name}: ${preview}`);
+    };
+    socket.on('dm:receive', handleReceive);
+    return () => { socket.off('dm:receive', handleReceive); };
+  }, [chatOpen, user?.id, toast]);
 
   // Close sidebar on route change (mobile/tablet)
   useEffect(() => {
