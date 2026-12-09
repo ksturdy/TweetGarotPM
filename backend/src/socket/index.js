@@ -81,7 +81,7 @@ function setupSocketIO(io) {
 
         // Emit to all participants and create in-app notifications for recipients
         const participants = await DirectMessage.getParticipants(convId);
-        const senderName = `${senderFirst} ${senderLast}`.trim();
+        const senderName = `${senderFirst} ${senderLast}`.trim() || socket.user.email || 'A user';
 
         for (const p of participants) {
           const sockets = userSockets.get(p.user_id);

@@ -62,11 +62,9 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     refetchInterval: 15000,
   });
 
-  // Update browser tab title with combined unread count
   useEffect(() => {
-    const total = (dmCountData?.count ?? 0) + (notifCountData?.count ?? 0);
-    document.title = total > 0 ? `(${total}) TITAN PM` : 'TITAN PM';
-  }, [dmCountData, notifCountData]);
+    document.title = 'TITAN PM';
+  }, []);
 
   // Toast when a DM arrives and the chat panel is closed
   useEffect(() => {
