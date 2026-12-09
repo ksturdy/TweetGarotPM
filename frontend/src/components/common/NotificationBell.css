@@ -198,10 +198,12 @@
 .notification-dropdown-footer {
   border-top: 1px solid #e5e7eb;
   padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .notification-view-all {
-  width: 100%;
   padding: 8px;
   background: none;
   border: none;
@@ -214,6 +216,27 @@
 
 .notification-view-all:hover {
   background: #eff6ff;
+}
+
+.notification-clear-all {
+  padding: 8px;
+  background: none;
+  border: none;
+  color: #6b7280;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.notification-clear-all:hover {
+  background: #fef2f2;
+  color: #ef4444;
+}
+
+.notification-clear-all:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* Mobile */
