@@ -11,6 +11,15 @@ interface ConversationListProps {
   onSelect: (conv: DmConversation) => void;
 }
 
+const AVATAR_COLORS = [
+  '#E05C5C', '#E07B2E', '#D4A017', '#4CAF7D', '#3B7DD8',
+  '#7B5EA7', '#E05C9A', '#2196A8', '#6D8B3A', '#C2644F',
+];
+
+function getUserColor(id: number): string {
+  return AVATAR_COLORS[id % AVATAR_COLORS.length];
+}
+
 function timeAgo(dateStr: string): string {
   const now = new Date();
   const date = new Date(dateStr);
@@ -68,11 +77,14 @@ const ConversationList: React.FC<ConversationListProps> = ({
             className={`conversation-item ${selectedId === conv.id ? 'selected' : ''} ${unread > 0 ? 'unread' : ''}`}
             onClick={() => onSelect(conv)}
           >
-            <div className="conversation-avatar">
+            <div
+              className="conversation-avatar"
+              style={!conv.is_group && otherId ? { backgroundColor: getUserColor(otherId), color: 'white' } : undefined}
+            >
               {conv.is_group ? (
                 <GroupsIcon fontSize="small" style={{ color: '#6b7280' }} />
               ) : (
-                <div className="conversation-avatar-initials">
+                <div className="conversation-avatar-initials" style={{ color: 'white' }}>
                   {getDisplayName(conv).split(' ').map(n => n[0]).join('').slice(0, 2)}
                 </div>
               )}

@@ -7,6 +7,12 @@ import { UserPresence } from '../../services/directMessages';
 import { useAuth } from '../../context/AuthContext';
 import PresenceDot from './PresenceDot';
 
+const AVATAR_COLORS = [
+  '#E05C5C', '#E07B2E', '#D4A017', '#4CAF7D', '#3B7DD8',
+  '#7B5EA7', '#E05C9A', '#2196A8', '#6D8B3A', '#C2644F',
+];
+const getUserColor = (id: number) => AVATAR_COLORS[id % AVATAR_COLORS.length];
+
 interface NewConversationDialogProps {
   presenceMap: Record<number, UserPresence>;
   onStartDm: (userId: number) => void;
@@ -125,7 +131,7 @@ const NewConversationDialog: React.FC<NewConversationDialogProps> = ({
               className={`new-conversation-user ${isSelected ? 'selected' : ''}`}
               onClick={() => toggleUser(u.id)}
             >
-              <div className="new-conversation-user-avatar">
+              <div className="new-conversation-user-avatar" style={{ backgroundColor: getUserColor(u.id), color: 'white' }}>
                 {u.first_name[0]}{u.last_name[0]}
               </div>
               <div className="new-conversation-user-info">

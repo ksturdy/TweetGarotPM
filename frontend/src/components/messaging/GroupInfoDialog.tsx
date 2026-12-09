@@ -3,6 +3,12 @@ import { DmConversation, UserPresence } from '../../services/directMessages';
 import { useAuth } from '../../context/AuthContext';
 import PresenceDot from './PresenceDot';
 
+const AVATAR_COLORS = [
+  '#E05C5C', '#E07B2E', '#D4A017', '#4CAF7D', '#3B7DD8',
+  '#7B5EA7', '#E05C9A', '#2196A8', '#6D8B3A', '#C2644F',
+];
+const getUserColor = (id: number) => AVATAR_COLORS[id % AVATAR_COLORS.length];
+
 interface GroupInfoDialogProps {
   conversation: DmConversation;
   presenceMap: Record<number, UserPresence>;
@@ -25,7 +31,7 @@ const GroupInfoDialog: React.FC<GroupInfoDialogProps> = ({
           const isMe = p.id === user?.id;
           return (
             <div key={p.id} className="group-info-member">
-              <div className="group-info-member-avatar">
+              <div className="group-info-member-avatar" style={{ backgroundColor: getUserColor(p.id), color: 'white' }}>
                 {p.first_name[0]}{p.last_name[0]}
               </div>
               <span className="group-info-member-name">
