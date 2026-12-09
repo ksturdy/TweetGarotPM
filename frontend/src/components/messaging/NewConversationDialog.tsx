@@ -54,7 +54,7 @@ const NewConversationDialog: React.FC<NewConversationDialogProps> = ({
     if (u.id === user?.id) return false;
     if (!u.is_active) return false;
     if (!search) return true;
-    const name = `${u.first_name} ${u.last_name}`.toLowerCase();
+    const name = `${u.first_name.trim()} ${u.last_name.trim()}`.toLowerCase();
     return name.includes(search.toLowerCase()) || u.email.toLowerCase().includes(search.toLowerCase());
   });
 
