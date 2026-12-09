@@ -86,6 +86,8 @@ const PhaseSchedule = {
          psi.stratus_qty_lf, psi.stratus_installed_lf,
          psi.stratus_qty_count, psi.stratus_installed_count,
          psi.use_manual_qty_values, psi.manual_monthly_qty,
+         (SELECT COUNT(*)::integer FROM phase_schedule_weekly_entries pswe
+          WHERE pswe.phase_schedule_item_id = psi.id) as weekly_entry_count,
          psi.billable_rate_id,
          psi.sort_order, psi.created_by, psi.created_at, psi.updated_at,
          u.first_name || ' ' || u.last_name as created_by_name,

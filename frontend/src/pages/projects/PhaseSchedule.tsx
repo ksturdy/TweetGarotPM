@@ -619,7 +619,12 @@ const computeMonthlyValues = (
   }
 
   // Field projection: always has a value — falls back to estimate when Vista has no data.
-  const _pctComp = parseNum(item.percent_complete);
+  const _estQty = parseNum(item.quantity);
+  const _jtdQty = parseNum(item.quantity_installed);
+  const _uom = (item.quantity_uom || '').toUpperCase();
+  const _pctComp = ['EA', 'LS', 'LF'].includes(_uom) && _estQty > 0
+    ? Math.round(_jtdQty / _estQty * 100)
+    : parseNum(item.percent_complete);
   const _jtdC = parseNum(item.total_jtd_cost);
   const _estC = parseNum(item.total_est_cost);
   const _projCostField = _pctComp > 0
@@ -3313,8 +3318,14 @@ const GridRow: React.FC<{
   const jtdQty = parseNum(item.quantity_installed);
   const jtdHrs = parseNum(item.total_jtd_hours);
   const jtdCost = parseNum(item.total_jtd_cost);
-  const pctComp = parseNum(item.percent_complete);
   const uomIsLf = (item.quantity_uom || '').toUpperCase() === 'LF';
+  const qtyDrivenUoms = new Set(['EA', 'LS', 'LF']);
+  const isQtyDrivenUom = qtyDrivenUoms.has((item.quantity_uom || '').toUpperCase());
+  // When a UOM is selected, percent complete is derived from installed qty ratio.
+  // Blank UOM falls back to Vista's cost-weighted value.
+  const pctComp = isQtyDrivenUom && estQty > 0
+    ? Math.round(jtdQty / estQty * 100)
+    : parseNum(item.percent_complete);
   const piEstQty = uomIsLf && item.stratus_qty_lf != null ? parseNum(item.stratus_qty_lf) : estQty;
   const piJtdQty = uomIsLf && item.stratus_installed_lf != null ? parseNum(item.stratus_installed_lf) : jtdQty;
   const estPi = piEstQty > 0 && estHrs > 0 ? piEstQty / estHrs : 0;
@@ -3394,6 +3405,21 @@ const GridRow: React.FC<{
   const [editingCell, setEditingCell] = useState<string | null>(null);
   const [cellDraft, setCellDraft] = useState('');
   const skipBlurRef = useRef(false);
+
+  // JTD Qty lock popover state
+  const [jtdLockRect, setJtdLockRect] = useState<DOMRect | null>(null);
+  const [editingLockedQty, setEditingLockedQty] = useState(false);
+  const jtdLockPopoverRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!jtdLockRect) return;
+    const handler = (e: MouseEvent) => {
+      if (jtdLockPopoverRef.current && !jtdLockPopoverRef.current.contains(e.target as Node)) {
+        setJtdLockRect(null);
+      }
+    };
+    const timer = setTimeout(() => document.addEventListener('mousedown', handler), 0);
+    return () => { clearTimeout(timer); document.removeEventListener('mousedown', handler); };
+  }, [jtdLockRect]);
 
   const canEditInline = mode === 'cost' && period === 'month';
   const isManualMode = item.use_manual_values ?? false;
@@ -3576,8 +3602,8 @@ const GridRow: React.FC<{
 
       {/* === JTD GROUP === */}
       {rv('pctComp') && <td style={{ ...tdBase, width: colWidths.pctComp, background: editBg }}>
-        <input key={`pct-${item.id}-${item.percent_complete}`}
-          type="text" defaultValue={parseNum(item.percent_complete) ? `${Math.round(parseNum(item.percent_complete))}%` : ''} placeholder="-"
+        <input key={`pct-${item.id}-${Math.round(pctComp)}`}
+          type="text" defaultValue={pctComp > 0 ? `${Math.round(pctComp)}%` : ''} placeholder="-"
           onFocus={e => {
             const raw = e.target.value.replace('%', '');
             e.target.value = raw;
@@ -3589,30 +3615,77 @@ const GridRow: React.FC<{
             const rounded = Math.round(v);
             e.target.type = 'text';
             e.target.value = rounded > 0 ? `${rounded}%` : '';
-            if (rounded !== Math.round(parseNum(item.percent_complete))) handleFieldChange('percent_complete', rounded);
+            if (rounded !== Math.round(pctComp)) handleFieldChange('percent_complete', rounded);
           }}
           onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
           style={{ ...inlineCtrl, textAlign: 'center' }}
         />
       </td>}
-      {rv('jtdQty') && <td style={{ ...tdBase, width: colWidths.jtdQty, background: editBg }}>
-        <input key={`qi-${item.id}-${item.quantity_installed}`}
-          type="text" defaultValue={parseNum(item.quantity_installed) ? Math.round(parseNum(item.quantity_installed)).toLocaleString() : ''} placeholder="-"
-          onFocus={e => {
-            e.target.value = e.target.value.replace(/,/g, '');
-            e.target.type = 'number';
-            e.target.select();
-          }}
-          onBlur={e => {
-            const v = e.target.value ? parseFloat(e.target.value) : null;
-            const rounded = v !== null ? Math.round(v) : null;
-            e.target.type = 'text';
-            e.target.value = rounded ? rounded.toLocaleString() : '';
-            if (v !== parseNum(item.quantity_installed)) handleFieldChange('quantity_installed', v ?? 0);
-          }}
-          onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-          style={{ ...inlineCtrl, textAlign: 'center' }}
-        />
+      {rv('jtdQty') && <td style={{ ...tdBase, width: colWidths.jtdQty, background: editBg, position: 'relative' }}>
+        {item.weekly_entry_count > 0 && !editingLockedQty ? (
+          <>
+            <div style={{ ...inlineCtrl, display: 'flex', alignItems: 'center', paddingRight: 2 }}>
+              <span style={{ flex: 1, textAlign: 'center' }}>{jtdQty > 0 ? Math.round(jtdQty).toLocaleString() : '-'}</span>
+              <span
+                title="Managed by Weekly Production"
+                onClick={e => setJtdLockRect((e.currentTarget as HTMLElement).closest('td')!.getBoundingClientRect())}
+                style={{ fontSize: '0.6rem', cursor: 'pointer', flexShrink: 0, lineHeight: 1 }}>🔒</span>
+            </div>
+            {jtdLockRect && createPortal(
+              <div ref={jtdLockPopoverRef} style={{
+                position: 'fixed',
+                top: jtdLockRect.top - 8,
+                left: jtdLockRect.left + jtdLockRect.width / 2,
+                transform: 'translate(-50%, -100%)',
+                zIndex: 9999,
+                width: 240,
+                background: '#1e293b',
+                border: '1px solid #f97316',
+                borderRadius: 6,
+                boxShadow: '0 4px 16px rgba(0,0,0,0.35)',
+                padding: '10px 12px',
+                fontSize: '0.75rem',
+                color: '#f1f5f9',
+              }}>
+                <div style={{ marginBottom: 8, lineHeight: 1.4 }}>
+                  This quantity is summed from <strong>{item.weekly_entry_count}</strong> Weekly Production {item.weekly_entry_count === 1 ? 'entry' : 'entries'}. Editing here will override those entries and <strong>the Weekly Production values will be lost</strong>.
+                </div>
+                <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                  <button onClick={() => setJtdLockRect(null)}
+                    style={{ padding: '3px 10px', fontSize: '0.72rem', border: '1px solid #475569', background: 'transparent', color: '#94a3b8', borderRadius: 4, cursor: 'pointer' }}>
+                    Cancel
+                  </button>
+                  <button onClick={() => { setJtdLockRect(null); setEditingLockedQty(true); }}
+                    style={{ padding: '3px 10px', fontSize: '0.72rem', border: 'none', background: '#f97316', color: 'white', borderRadius: 4, cursor: 'pointer', fontWeight: 600 }}>
+                    Edit Anyway
+                  </button>
+                </div>
+                <div style={{ position: 'absolute', bottom: -6, left: '50%', transform: 'translateX(-50%)', width: 0, height: 0, borderLeft: '6px solid transparent', borderRight: '6px solid transparent', borderTop: '6px solid #f97316' }} />
+              </div>,
+              document.body
+            )}
+          </>
+        ) : (
+          <input key={`qi-${item.id}-${item.quantity_installed}`}
+            type="text" defaultValue={parseNum(item.quantity_installed) ? Math.round(parseNum(item.quantity_installed)).toLocaleString() : ''} placeholder="-"
+            autoFocus={editingLockedQty}
+            onFocus={e => {
+              e.target.value = e.target.value.replace(/,/g, '');
+              e.target.type = 'number';
+              e.target.select();
+            }}
+            onBlur={e => {
+              const v = e.target.value ? parseFloat(e.target.value) : null;
+              const rounded = v !== null ? Math.round(v) : null;
+              e.target.type = 'text';
+              e.target.value = rounded ? rounded.toLocaleString() : '';
+              if (v !== parseNum(item.quantity_installed)) handleFieldChange('quantity_installed', v ?? 0);
+              setEditingLockedQty(false);
+            }}
+            onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+            style={{ ...inlineCtrl, textAlign: 'center' }}
+          />
+        )}
       </td>}
       {rv('jtdLf') && <td style={{ ...tdData, width: colWidths.jtdLf, background: bg(COL_GROUP.jtd.cell) }}>{item.stratus_installed_lf != null ? Math.round(parseNum(item.stratus_installed_lf)).toLocaleString() : '-'}</td>}
       {rv('jtdHrs') && <td style={{ ...tdData, width: colWidths.jtdHrs, background: bg(COL_GROUP.jtd.cell) }}>{fmtHrs(jtdHrs)}</td>}
@@ -4510,6 +4583,22 @@ const PhaseSchedule: React.FC = () => {
     return ids;
   }, [scheduleItems]);
 
+  const handleSwitchToWeekly = useCallback(async () => {
+    // Warn if any items have a manually-entered JTD qty but no weekly production entries yet
+    const conflicts = scheduleItems.filter(
+      i => parseNum(i.quantity_installed) > 0 && i.weekly_entry_count === 0
+    );
+    if (conflicts.length > 0) {
+      const ok = await confirm({
+        title: 'JTD quantities exist in Phase Schedule',
+        message: `${conflicts.length} item${conflicts.length === 1 ? '' : 's'} have JTD quantities entered directly in the grid. Switching to Weekly Production will manage those quantities through weekly entries going forward — existing values will remain until a weekly entry is saved for each item.`,
+        confirmText: 'Open Weekly Production',
+      });
+      if (!ok) return;
+    }
+    setViewMode('weekly');
+  }, [scheduleItems, confirm]);
+
   const dateBounds = useMemo(() => {
     let earliest: Date | null = null;
     let latest: Date | null = null;
@@ -5400,7 +5489,7 @@ const PhaseSchedule: React.FC = () => {
         <div style={{ display: 'flex', border: '1px solid #e2e8f0', borderRadius: '6px', overflow: 'hidden' }}>
           <button onClick={() => setViewMode('gantt')} style={{ padding: '0.3rem 0.6rem', border: 'none', backgroundColor: viewMode === 'gantt' ? '#3b82f6' : 'white', color: viewMode === 'gantt' ? 'white' : '#1e293b', cursor: 'pointer', fontSize: '0.75rem' }}>Gantt</button>
           <button onClick={() => setViewMode('grid')} style={{ padding: '0.3rem 0.6rem', border: 'none', borderLeft: '1px solid #e2e8f0', backgroundColor: viewMode === 'grid' ? '#3b82f6' : 'white', color: viewMode === 'grid' ? 'white' : '#1e293b', cursor: 'pointer', fontSize: '0.75rem' }}>Grid</button>
-          <button onClick={() => setViewMode('weekly')} style={{ padding: '0.3rem 0.6rem', border: 'none', borderLeft: '1px solid #e2e8f0', backgroundColor: viewMode === 'weekly' ? '#7c3aed' : 'white', color: viewMode === 'weekly' ? 'white' : '#1e293b', cursor: 'pointer', fontSize: '0.75rem' }}>Weekly Prod</button>
+          <button onClick={handleSwitchToWeekly} style={{ padding: '0.3rem 0.6rem', border: 'none', borderLeft: '1px solid #e2e8f0', backgroundColor: viewMode === 'weekly' ? '#7c3aed' : 'white', color: viewMode === 'weekly' ? 'white' : '#1e293b', cursor: 'pointer', fontSize: '0.75rem' }}>Weekly Prod</button>
         </div>
         {(viewMode === 'grid') && (
           <div style={{ display: 'flex', border: '1px solid #e2e8f0', borderRadius: '6px', overflow: 'hidden' }}>

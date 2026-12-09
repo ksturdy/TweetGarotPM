@@ -72,6 +72,7 @@ export interface PhaseScheduleItem {
   linked_resolved_count: number;
   active_gc_version_id: number | null;
   has_provisional: boolean;
+  weekly_entry_count: number;
 }
 
 export const phaseScheduleApi = {

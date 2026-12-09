@@ -21,6 +21,7 @@ export interface WeeklyProductionItem {
   use_manual_qty_values: boolean;
   manual_monthly_qty: Record<string, number> | null;
   phase_code_display?: string | null;
+  weekly_entry_count: number;
 }
 
 export interface WeeklyEntry {

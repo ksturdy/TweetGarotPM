@@ -537,6 +537,9 @@ export default function WeeklyProductionGrid({ projectId, projectStartDate, proj
 
   // ── cell save ─────────────────────────────────────────────────────────────
 
+  // Track items already warned this session so the toast only fires once per item
+  const warnedManualQtyRef = useRef<Set<number>>(new Set());
+
   const handleCellBlur = useCallback(async (item: WeeklyProductionItem, week: string, rawValue: string) => {
     const key = `${item.id}-${week}`;
     delete pendingEditsRef.current[key]; // blur is handling this save now
@@ -544,6 +547,12 @@ export default function WeeklyProductionGrid({ projectId, projectStartDate, proj
     const newQty = isNaN(qty) || qty < 0 ? 0 : qty;
     const prev = entryMap[key] ?? null;
     if (newQty === (prev ?? 0) && !(key in localQty)) return;
+
+    // Warn once if this item had a manually-entered JTD qty with no prior weekly entries
+    if (newQty > 0 && item.weekly_entry_count === 0 && item.quantity_installed > 0 && !warnedManualQtyRef.current.has(item.id)) {
+      warnedManualQtyRef.current.add(item.id);
+      toast.warning(`This item had a JTD quantity of ${Math.round(item.quantity_installed).toLocaleString()} entered directly in the Phase Schedule. Weekly Production entries will now drive that value.`);
+    }
 
     setLocalQty(p => ({ ...p, [key]: newQty }));
     savingRef.current.add(key);
