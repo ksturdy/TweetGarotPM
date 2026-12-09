@@ -67,12 +67,13 @@ const DirectMessage = {
     }
   },
 
-  async createMessage(conversationId, senderId, body) {
+  async createMessage(conversationId, senderId, body, attachment = {}) {
+    const { attachmentUrl = null, attachmentName = null, attachmentType = null } = attachment;
     const result = await db.query(`
-      INSERT INTO dm_messages (conversation_id, sender_id, body)
-      VALUES ($1, $2, $3)
+      INSERT INTO dm_messages (conversation_id, sender_id, body, attachment_url, attachment_name, attachment_type)
+      VALUES ($1, $2, $3, $4, $5, $6)
       RETURNING *
-    `, [conversationId, senderId, body]);
+    `, [conversationId, senderId, body || '', attachmentUrl, attachmentName, attachmentType]);
 
     await db.query(
       'UPDATE dm_conversations SET updated_at = NOW() WHERE id = $1',

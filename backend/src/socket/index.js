@@ -46,7 +46,7 @@ function setupSocketIO(io) {
     // --- Send a direct message ---
     socket.on('dm:send', async (data, ack) => {
       try {
-        const { conversationId, recipientId, body } = data;
+        const { conversationId, recipientId, body, attachmentUrl, attachmentName, attachmentType } = data;
         let convId = conversationId;
 
         // For 1-on-1: find or create conversation
@@ -68,7 +68,7 @@ function setupSocketIO(io) {
           return;
         }
 
-        const message = await DirectMessage.createMessage(convId, userId, body);
+        const message = await DirectMessage.createMessage(convId, userId, body, { attachmentUrl, attachmentName, attachmentType });
 
         // Look up sender name from DB (JWT doesn't carry first/last name)
         const senderRow = await require('../config/database').query(
@@ -103,7 +103,13 @@ function setupSocketIO(io) {
               entityId: convId,
               eventType: 'new_message',
               title: `New message from ${senderName}`,
-              message: message.body.length > 80 ? message.body.slice(0, 77) + '...' : message.body,
+              message: (() => {
+                const bodyText = message.body?.trim();
+                if (bodyText && bodyText.length > 80) return bodyText.slice(0, 77) + '...';
+                if (bodyText) return bodyText;
+                if (message.attachment_url) return '[Image]';
+                return '';
+              })(),
               link: null,
               createdBy: userId,
               emailSent: false,

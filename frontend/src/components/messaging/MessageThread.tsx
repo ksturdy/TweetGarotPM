@@ -199,7 +199,12 @@ const MessageThread: React.FC<MessageThreadProps> = ({ conversationId, participa
                       {msg.sender_first_name} {msg.sender_last_name}
                     </div>
                   )}
-                  <div className="message-body">{msg.body}</div>
+                  {msg.attachment_url && (
+                    <a href={msg.attachment_url} target="_blank" rel="noopener noreferrer">
+                      <img src={msg.attachment_url} alt={msg.attachment_name || 'Image'} className="message-image" />
+                    </a>
+                  )}
+                  {msg.body ? <div className="message-body">{msg.body}</div> : null}
                   <div className="message-time">{formatTime(msg.created_at)}</div>
                 </div>
               </div>

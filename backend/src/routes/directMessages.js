@@ -2,6 +2,15 @@ const express = require('express');
 const { authenticate } = require('../middleware/auth');
 const DirectMessage = require('../models/DirectMessage');
 const Presence = require('../models/Presence');
+const { createUploadMiddleware } = require('../middleware/uploadHandler');
+const { getFileUrl } = require('../utils/fileStorage');
+
+const uploadDmImage = createUploadMiddleware({
+  destination: 'uploads/dm',
+  allowedTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
+  allowedExtensions: ['.jpg', '.jpeg', '.png', '.gif', '.webp'],
+  maxSize: 10 * 1024 * 1024,
+});
 
 const router = express.Router();
 router.use(authenticate);
@@ -113,6 +122,22 @@ router.get('/presence', async (req, res, next) => {
   try {
     const presence = await Presence.getAllPresence(req.user.tenantId);
     res.json(presence);
+  } catch (err) { next(err); }
+});
+
+// POST /api/dm/upload - upload an image for use in a DM message
+router.post('/upload', uploadDmImage.single('image'), async (req, res, next) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No image uploaded' });
+    }
+    const filePath = req.file.key || req.file.path;
+    const url = await getFileUrl(filePath);
+    res.json({
+      url,
+      name: req.file.originalname,
+      type: req.file.mimetype,
+    });
   } catch (err) { next(err); }
 });
 

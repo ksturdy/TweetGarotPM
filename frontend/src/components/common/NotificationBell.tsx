@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import NotificationsIcon from '@mui/icons-material/Notifications';
 import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
+import ChatIcon from '@mui/icons-material/Chat';
 import { notificationsApi, Notification } from '../../services/notifications';
 import { getSocket } from '../../services/socket';
 import './NotificationBell.css';
@@ -62,6 +63,14 @@ const NotificationBell: React.FC = () => {
 
   const markAllAsRead = useMutation({
     mutationFn: () => notificationsApi.markAllAsRead(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications-list'] });
+    },
+  });
+
+  const clearAll = useMutation({
+    mutationFn: () => notificationsApi.deleteAll(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] });
       queryClient.invalidateQueries({ queryKey: ['notifications-list'] });
@@ -152,7 +161,9 @@ const NotificationBell: React.FC = () => {
                   onClick={() => handleNotificationClick(n)}
                 >
                   <span className={`notification-type-badge ${n.entity_type}`}>
-                    {ENTITY_ICONS[n.entity_type] || n.entity_type}
+                    {n.entity_type === 'direct_message'
+                      ? <ChatIcon style={{ fontSize: 13 }} />
+                      : (ENTITY_ICONS[n.entity_type] || n.entity_type)}
                   </span>
                   <div className="notification-item-content">
                     <div className="notification-item-title">{n.title}</div>
@@ -177,6 +188,15 @@ const NotificationBell: React.FC = () => {
             >
               View all notifications
             </button>
+            {notifications.length > 0 && (
+              <button
+                className="notification-clear-all"
+                onClick={() => clearAll.mutate()}
+                disabled={clearAll.isPending}
+              >
+                Clear all
+              </button>
+            )}
           </div>
         </div>
       )}

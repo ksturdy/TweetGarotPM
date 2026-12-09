@@ -28,6 +28,9 @@ export interface DmMessage {
   sender_first_name: string;
   sender_last_name: string;
   body: string;
+  attachment_url?: string | null;
+  attachment_name?: string | null;
+  attachment_type?: string | null;
   created_at: string;
 }
 
@@ -63,4 +66,12 @@ export const dmApi = {
 
   updateMembers: (conversationId: number, addIds?: number[], removeIds?: number[]) =>
     api.put(`/dm/conversations/${conversationId}/members`, { addIds, removeIds }),
+
+  uploadImage: (file: File) => {
+    const form = new FormData();
+    form.append('image', file);
+    return api.post<{ url: string; name: string; type: string }>('/dm/upload', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
 };

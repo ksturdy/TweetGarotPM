@@ -464,6 +464,79 @@
   cursor: not-allowed;
 }
 
+.message-attach-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: white;
+  color: #6b7280;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s, color 0.15s;
+}
+
+.message-attach-btn:hover:not(:disabled) {
+  background: #f3f4f6;
+  color: #3B7DD8;
+}
+
+.message-attach-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.message-input-image-preview {
+  position: relative;
+  display: inline-block;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  overflow: hidden;
+  align-self: flex-start;
+}
+
+.message-input-preview-img {
+  display: block;
+  max-width: 100%;
+  max-height: 160px;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+}
+
+.message-input-remove-img {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: white;
+  cursor: pointer;
+  padding: 0;
+}
+
+.message-input-remove-img:hover {
+  background: rgba(0, 0, 0, 0.75);
+}
+
+.message-image {
+  display: block;
+  max-width: 220px;
+  max-height: 200px;
+  border-radius: 8px;
+  margin-bottom: 4px;
+  cursor: pointer;
+  object-fit: contain;
+}
+
 /* ==============================
    New Conversation Dialog
    ============================== */
