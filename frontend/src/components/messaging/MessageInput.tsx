@@ -116,7 +116,14 @@ const MessageInput: React.FC<MessageInputProps> = ({ conversationId, disabled })
   const canSend = (!!text.trim() || !!pendingImage) && !sending && !disabled;
 
   return (
-    <div className="message-input-wrapper" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+    <div className="message-input-wrapper">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/gif,image/webp"
+        style={{ display: 'none' }}
+        onChange={handleFileChange}
+      />
       {pendingImage && (
         <div className="message-input-image-preview">
           <img src={pendingImage.preview} alt="Attachment preview" className="message-input-preview-img" />
@@ -125,14 +132,18 @@ const MessageInput: React.FC<MessageInputProps> = ({ conversationId, disabled })
           </button>
         </div>
       )}
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/jpeg,image/png,image/gif,image/webp"
-          style={{ display: 'none' }}
-          onChange={handleFileChange}
-        />
+      <textarea
+        ref={inputRef}
+        className="message-input-textarea"
+        value={text}
+        onChange={handleChange}
+        onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
+        placeholder={pendingImage ? 'Add a caption (optional)...' : 'Type a message or paste an image...'}
+        rows={5}
+        disabled={disabled || sending}
+      />
+      <div className="message-input-toolbar">
         <button
           className="message-attach-btn"
           onClick={() => fileInputRef.current?.click()}
@@ -141,17 +152,6 @@ const MessageInput: React.FC<MessageInputProps> = ({ conversationId, disabled })
         >
           <ImageIcon fontSize="small" />
         </button>
-        <textarea
-          ref={inputRef}
-          className="message-input-textarea"
-          value={text}
-          onChange={handleChange}
-          onKeyDown={handleKeyDown}
-          onPaste={handlePaste}
-          placeholder={pendingImage ? 'Add a caption (optional)...' : 'Type a message or paste an image...'}
-          rows={5}
-          disabled={disabled || sending}
-        />
         <button
           className="message-send-btn"
           onClick={handleSend}
@@ -159,6 +159,7 @@ const MessageInput: React.FC<MessageInputProps> = ({ conversationId, disabled })
           title="Send"
         >
           <SendIcon fontSize="small" />
+          <span>Send</span>
         </button>
       </div>
     </div>
