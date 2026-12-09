@@ -70,13 +70,18 @@ function setupSocketIO(io) {
 
         const message = await DirectMessage.createMessage(convId, userId, body);
 
-        // Add sender info to the emitted message
-        message.sender_first_name = socket.user.firstName;
-        message.sender_last_name = socket.user.lastName;
+        // Look up sender name from DB (JWT doesn't carry first/last name)
+        const senderRow = await require('../config/database').query(
+          "SELECT first_name, last_name FROM users WHERE id = $1", [userId]
+        );
+        const senderFirst = senderRow.rows[0]?.first_name || '';
+        const senderLast  = senderRow.rows[0]?.last_name  || '';
+        message.sender_first_name = senderFirst;
+        message.sender_last_name  = senderLast;
 
         // Emit to all participants and create in-app notifications for recipients
         const participants = await DirectMessage.getParticipants(convId);
-        const senderName = `${socket.user.firstName} ${socket.user.lastName}`.trim();
+        const senderName = `${senderFirst} ${senderLast}`.trim();
 
         for (const p of participants) {
           const sockets = userSockets.get(p.user_id);

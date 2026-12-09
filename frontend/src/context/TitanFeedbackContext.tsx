@@ -71,7 +71,7 @@ export const TitanFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({
   const showToast = useCallback((message: string, type: ToastType) => {
     const id = nextToastId++;
     setToasts(prev => [...prev, { id, message, type }]);
-    const duration = type === 'error' ? 6000 : 4000;
+    const duration = type === 'error' ? 6000 : type === 'info' ? 7000 : 4000;
     const timer = setTimeout(() => dismissToast(id), duration);
     timersRef.current.set(id, timer);
   }, [dismissToast]);
