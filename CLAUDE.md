@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Tweet Garot PM is a construction project management system for Tweet Garot Mechanical. It tracks Projects, RFIs, Submittals, Change Orders, Daily Reports, and Schedule items.
+Titan PM is a construction project management system. It tracks Projects, RFIs, Submittals, Change Orders, Daily Reports, and Schedule items. Tweet Garot Mechanical is one of the tenants.
 
 ## Tech Stack
 

@@ -90,7 +90,6 @@ const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen, onClo
             <div className="login-shield">🔒</div>
           </div>
           <h1 className="login-title">TITAN</h1>
-          <p className="login-subtitle">by Tweet Garot</p>
 
           {forceChange && (
             <div className="alert alert-warning" style={{ marginBottom: '1.5rem' }}>
