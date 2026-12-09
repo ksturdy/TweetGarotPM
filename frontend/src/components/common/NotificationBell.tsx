@@ -162,7 +162,7 @@ const NotificationBell: React.FC = () => {
                 >
                   <span className={`notification-type-badge ${n.entity_type}`}>
                     {n.entity_type === 'direct_message'
-                      ? <ChatIcon style={{ fontSize: 13 }} />
+                      ? <ChatIcon style={{ fontSize: 17 }} />
                       : (ENTITY_ICONS[n.entity_type] || n.entity_type)}
                   </span>
                   <div className="notification-item-content">
