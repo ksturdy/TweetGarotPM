@@ -442,7 +442,7 @@
   font-size: 13px;
   font-family: inherit;
   resize: none;
-  max-height: 200px;
+  max-height: 300px;
   outline: none;
   transition: border-color 0.15s;
 }

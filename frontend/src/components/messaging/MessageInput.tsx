@@ -149,7 +149,7 @@ const MessageInput: React.FC<MessageInputProps> = ({ conversationId, disabled })
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           placeholder={pendingImage ? 'Add a caption (optional)...' : 'Type a message or paste an image...'}
-          rows={2}
+          rows={5}
           disabled={disabled || sending}
         />
         <button
