@@ -303,6 +303,8 @@
 /* Message bubbles */
 .message-bubble-row {
   display: flex;
+  align-items: flex-end;
+  gap: 8px;
   margin-bottom: 2px;
 }
 
@@ -312,6 +314,20 @@
 
 .message-bubble-row.incoming {
   justify-content: flex-start;
+}
+
+.message-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: white;
+  flex-shrink: 0;
+  letter-spacing: 0.5px;
 }
 
 .message-bubble {
@@ -336,7 +352,6 @@
 .message-sender-name {
   font-size: 11px;
   font-weight: 600;
-  color: #3B7DD8;
   margin-bottom: 2px;
 }
 

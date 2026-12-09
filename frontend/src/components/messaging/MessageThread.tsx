@@ -10,6 +10,19 @@ interface MessageThreadProps {
   participants: DmParticipant[];
 }
 
+const AVATAR_COLORS = [
+  '#E05C5C', '#E07B2E', '#D4A017', '#4CAF7D', '#3B7DD8',
+  '#7B5EA7', '#E05C9A', '#2196A8', '#6D8B3A', '#C2644F',
+];
+
+function getUserColor(senderId: number): string {
+  return AVATAR_COLORS[senderId % AVATAR_COLORS.length];
+}
+
+function getInitials(first: string, last: string): string {
+  return `${first?.[0] || ''}${last?.[0] || ''}`.toUpperCase();
+}
+
 function formatTime(dateStr: string): string {
   const date = new Date(dateStr);
   return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -193,9 +206,18 @@ const MessageThread: React.FC<MessageThreadProps> = ({ conversationId, participa
                 </div>
               )}
               <div className={`message-bubble-row ${isMe ? 'outgoing' : 'incoming'}`}>
+                {!isMe && (
+                  <div
+                    className="message-avatar"
+                    style={{ backgroundColor: getUserColor(msg.sender_id) }}
+                    title={`${msg.sender_first_name} ${msg.sender_last_name}`}
+                  >
+                    {getInitials(msg.sender_first_name, msg.sender_last_name)}
+                  </div>
+                )}
                 <div className={`message-bubble ${isMe ? 'outgoing' : 'incoming'}`}>
                   {!isMe && (
-                    <div className="message-sender-name">
+                    <div className="message-sender-name" style={{ color: getUserColor(msg.sender_id) }}>
                       {msg.sender_first_name} {msg.sender_last_name}
                     </div>
                   )}
