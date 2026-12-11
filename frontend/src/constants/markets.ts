@@ -10,11 +10,13 @@ export interface MarketOption {
  */
 export const MARKETS: MarketOption[] = [
   { value: 'Amusement/Recreation', icon: '🎢', label: 'Amusement/Recreation' },
+  { value: 'Commercial', icon: '🏬', label: 'Commercial' },
   { value: 'Communication', icon: '📡', label: 'Communication' },
   { value: 'Conservation/Development', icon: '🌲', label: 'Conservation/Development' },
   { value: 'Educational', icon: '🏫', label: 'Educational' },
   { value: 'Health Care', icon: '🏥', label: 'Health Care' },
   { value: 'Highway/Street', icon: '🛣️', label: 'Highway/Street' },
+  { value: 'Industrial', icon: '🏗️', label: 'Industrial' },
   { value: 'Lodging', icon: '🏨', label: 'Lodging' },
   { value: 'Manufacturing', icon: '🏭', label: 'Manufacturing' },
   { value: 'Mission Critical', icon: '🖥️', label: 'Mission Critical' },

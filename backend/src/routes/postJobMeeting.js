@@ -44,7 +44,9 @@ router.get('/project/:projectId/snapshot', verifyProject, async (req, res, next)
       db.query(
         `SELECT contract_number, contract_amount, projected_revenue, earned_revenue,
                 gross_profit_percent, original_estimated_margin_pct,
-                prev_gross_profit_dollars, prev_gross_profit_percent, prev_projected_revenue
+                prev_gross_profit_dollars, prev_gross_profit_percent, prev_projected_revenue,
+                ship_city, ship_state, bill_method,
+                COALESCE(user_adjusted_end_date, month_closed) AS end_date
          FROM vp_contracts
          WHERE linked_project_id = $1 AND tenant_id = $2 LIMIT 1`,
         [projectId, tid]
@@ -314,14 +316,14 @@ router.get('/project/:projectId/pdf-download', verifyProject, async (req, res, n
         [projectId, tid]
       ),
       db.query(
-        `SELECT role, first_name, last_name
+        `SELECT role, first_name, last_name, trade, emp_id
          FROM (
            SELECT 'Project Manager' AS role,
-                  e.first_name, e.last_name, 0 AS sort_order, e.id AS emp_id
+                  e.first_name, e.last_name, NULL::varchar AS trade, 0 AS sort_order, e.id AS emp_id
            FROM projects p JOIN employees e ON e.id = p.manager_id
            WHERE p.id = $1 AND p.tenant_id = $2 AND p.manager_id IS NOT NULL
            UNION
-           SELECT pa.role, e.first_name, e.last_name, 1 AS sort_order, e.id AS emp_id
+           SELECT pa.role, e.first_name, e.last_name, pa.trade, 1 AS sort_order, e.id AS emp_id
            FROM project_assignments pa
            JOIN employees e ON e.id = pa.employee_id
            JOIN projects p ON p.id = pa.project_id

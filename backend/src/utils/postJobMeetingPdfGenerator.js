@@ -64,8 +64,16 @@ const ASSIGNMENT_ROLES_PDF = [
 const roleOrderPdf = new Map(ASSIGNMENT_ROLES_PDF.map((r, i) => [r, i]));
 const sortByRole = (a, b) => (roleOrderPdf.get(a.role) ?? 999) - (roleOrderPdf.get(b.role) ?? 999);
 
-function buildTeamHtml(teamPerf) {
-  const members = teamPerf.members || [];
+function buildTeamHtml(teamPerf, snapshotTeam = []) {
+  let members = teamPerf.members || [];
+  if (!members.length && snapshotTeam.length) {
+    members = snapshotTeam.map(m => ({
+      name: `${m.first_name} ${m.last_name}`,
+      role: m.role || '',
+      trade: m.trade || null,
+      employee_id: m.emp_id || null,
+    }));
+  }
   if (!members.length) return `<div style="color:#9ca3af;font-size:9px;font-style:italic">No team members saved.</div>`;
 
   const mgmtMembers = members.filter(m => OFFICE_ROLES_PDF.has(m.role));
@@ -365,7 +373,7 @@ ${(caseStudy.title || caseStudy.challenge || caseStudy.solution || caseStudy.res
 <div class="section">
   <div class="section-header">Team Performance</div>
   <div class="section-body">
-    ${buildTeamHtml(teamPerf)}
+    ${buildTeamHtml(teamPerf, team)}
   </div>
 </div>
 

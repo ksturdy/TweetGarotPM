@@ -11,6 +11,10 @@ export interface PostJobSnapshotContract {
   original_estimated_margin_pct: number | null;
   prev_gross_profit: number | null;
   prev_projected_revenue: number | null;
+  ship_city: string | null;
+  ship_state: string | null;
+  bill_method: string | null;
+  end_date: string | null;
 }
 
 export interface PostJobCostByType {
@@ -79,12 +83,27 @@ export interface PostJobSnapshot {
 
 // ── Editable JSONB sections ───────────────────────────────────────────────────
 
+export interface PostMeetingNoteItem {
+  id: string;
+  item: string;
+  explanation: string;
+}
+
 export interface PostProjectSummary {
   meeting_notes?: string;
   safety_incident_count?: number;
   safety_notes?: string;
   punch_list_status?: string;
   overall_rating?: 1 | 2 | 3 | 4 | 5;
+  uncontrollable_issues?: PostMeetingNoteItem[];
+  safety_discussion?: PostMeetingNoteItem[];
+  schedule_procurement?: PostMeetingNoteItem[];
+  logistics?: PostMeetingNoteItem[];
+  virtual_construction?: PostMeetingNoteItem[];
+  tool_crib?: PostMeetingNoteItem[];
+  estimating?: PostMeetingNoteItem[];
+  warranty_service?: PostMeetingNoteItem[];
+  cost_contract_review?: PostMeetingNoteItem[];
 }
 
 export interface PostTeamMemberReview {
@@ -118,8 +137,8 @@ export interface AdditionalContact {
   id: string;
   role: string;
   name: string;
-  phone?: string;
-  email?: string;
+  rating?: 1 | 2 | 3 | 4 | 5;
+  notes?: string;
 }
 
 export interface ContactReview {
@@ -233,6 +252,7 @@ export interface PostJobMeeting {
   risks_outcomes: PostRisksOutcomes;
   lessons_learned: PostLessonsLearned;
   case_study: PostCaseStudy;
+  section_completion: Record<string, boolean>;
 }
 
 export type PostJobSection = keyof Omit<PostJobMeeting, 'id' | 'project_id' | 'meeting_date' | 'status'>;
@@ -247,6 +267,7 @@ const EMPTY_MEETING: PostJobMeeting = {
   risks_outcomes: {},
   lessons_learned: {},
   case_study: {},
+  section_completion: {},
 };
 
 export const postJobMeetingApi = {

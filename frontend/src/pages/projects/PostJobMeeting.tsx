@@ -1,5 +1,5 @@
 // @refresh reset
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { projectsApi } from '../../services/projects';
@@ -17,8 +17,6 @@ import {
   ContactReview,
   AdditionalContact,
   PostFinancials,
-  PostCostReview,
-  PostCostReviewItem,
   PostGainFade,
   PostGainFadeItem,
   PostRisksOutcomes,
@@ -28,6 +26,7 @@ import {
   PostCaseStudy,
   PostJobMeetingImage,
   PostJobLaborByTrade,
+  PostMeetingNoteItem,
 } from '../../services/postJobMeeting';
 import { MARKETS } from '../../constants/markets';
 import './PostJobMeeting.css';
@@ -83,12 +82,13 @@ interface SectionProps {
   sub?: string;
   children: React.ReactNode;
   defaultOpen?: boolean;
+  id?: string;
 }
 
-const Section: React.FC<SectionProps> = ({ title, sub, children, defaultOpen = false }) => {
+const Section: React.FC<SectionProps> = ({ title, sub, children, defaultOpen = false, id }) => {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className={`pjm-section${open ? ' expanded' : ''}`}>
+    <div id={id} className={`pjm-section${open ? ' expanded' : ''}`}>
       <div className="pjm-section-header" onClick={() => setOpen(o => !o)}>
         <ChevronIcon open={open} />
         <div className="pjm-section-title">
@@ -100,6 +100,20 @@ const Section: React.FC<SectionProps> = ({ title, sub, children, defaultOpen = f
     </div>
   );
 };
+
+// ── Autosave hook — fires onSave 1.2s after value stabilizes, skips initial population ──
+function useAutosave<T>(value: T, onSave: (v: T) => void, ready: boolean, delay = 1200) {
+  const isFirst = useRef(true);
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
+  useEffect(() => {
+    if (!ready) return;
+    if (isFirst.current) { isFirst.current = false; return; }
+    const t = setTimeout(() => onSaveRef.current(value), delay);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, ready]);
+}
 
 // ── Main Page ──────────────────────────────────────────────────────────────────
 const PostJobMeetingPage: React.FC = () => {
@@ -215,11 +229,6 @@ const PostJobMeetingPage: React.FC = () => {
   const [gainFadeInit, setGainFadeInit] = useState(false);
   if (meeting && !gainFadeInit) { setGainFade(meeting.gain_fade || {}); setGainFadeInit(true); }
 
-  // Cost Review
-  const [costReview, setCostReview] = useState<PostCostReview>({});
-  const [costReviewInit, setCostReviewInit] = useState(false);
-  if (meeting && !costReviewInit) { setCostReview(meeting.cost_review || {}); setCostReviewInit(true); }
-
   // Risks Outcomes
   const [risksOut, setRisksOut] = useState<PostRisksOutcomes>({});
   const [risksOutInit, setRisksOutInit] = useState(false);
@@ -233,7 +242,37 @@ const PostJobMeetingPage: React.FC = () => {
   // Case Study
   const [caseStudy, setCaseStudy] = useState<PostCaseStudy>({});
   const [caseStudyInit, setCaseStudyInit] = useState(false);
-  if (meeting && !caseStudyInit) { setCaseStudy(meeting.case_study || {}); setCaseStudyInit(true); }
+  if (meeting && !caseStudyInit) {
+    const cs = { ...(meeting.case_study || {}) };
+    if (!cs.market && project?.market) cs.market = project.market;
+    setCaseStudy(cs);
+    setCaseStudyInit(true);
+  }
+
+  // Section completion
+  const [sectionCompletion, setSectionCompletion] = useState<Record<string, boolean>>({});
+  const [sectionCompletionInit, setSectionCompletionInit] = useState(false);
+  if (meeting && !sectionCompletionInit) { setSectionCompletion(meeting.section_completion || {}); setSectionCompletionInit(true); }
+
+  // ── Autosave ───────────────────────────────────────────────────────────────
+  useAutosave(summary,    v => updateSection.mutate({ section: 'project_summary',  data: v }), summaryInit);
+  useAutosave(teamPerf,   v => updateSection.mutate({ section: 'team_performance', data: v }), teamPerfInit);
+  useAutosave(contactSum, v => updateSection.mutate({ section: 'contact_summary',  data: v }), contactSumInit);
+  useAutosave(financials, v => updateSection.mutate({ section: 'financials',        data: v }), financialsInit);
+  useAutosave(gainFade,   v => updateSection.mutate({ section: 'gain_fade',         data: v }), gainFadeInit);
+  useAutosave(risksOut,   v => updateSection.mutate({ section: 'risks_outcomes',    data: v }), risksOutInit);
+  useAutosave(lessons,    v => updateSection.mutate({ section: 'lessons_learned',   data: v }), lessonsInit);
+  useAutosave(caseStudy,  v => updateSection.mutate({ section: 'case_study',        data: { ...v, market: v.market ?? project?.market ?? '' } }), caseStudyInit);
+
+  // ── Mark Complete ──────────────────────────────────────────────────────────
+  const markComplete = useCallback((circleId: string, sectionKey: PostJobSection, currentData: any) => {
+    updateSection.mutate({ section: sectionKey, data: currentData });
+    setSectionCompletion(prev => {
+      const updated = { ...prev, [circleId]: !prev[circleId] };
+      updateSection.mutate({ section: 'section_completion', data: updated });
+      return updated;
+    });
+  }, [updateSection]);
 
   // Images
   const { data: pjmImages = [], refetch: refetchImages } = useQuery({
@@ -344,6 +383,61 @@ const PostJobMeetingPage: React.FC = () => {
         </div>
       )}
 
+      {/* ── Section progress circles ── */}
+      {(() => {
+        const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const sc = sectionCompletion;
+        const circles = [
+          { num: 1,  id: 'pjm-sec-overview',       label: 'Project Overview',       done: !!sc['pjm-sec-overview'] },
+          { num: 2,  id: 'pjm-sec-team',            label: 'Team Performance',       done: !!sc['pjm-sec-team'] },
+          { num: 3,  id: 'pjm-sec-contacts',        label: 'Project Contacts',       done: !!sc['pjm-sec-contacts'] },
+          { num: 4,  id: 'pjm-sec-financials',      label: 'Financial Summary',      done: !!sc['pjm-sec-financials'] },
+          { num: 5,  id: 'pjm-sec-gain-fade',       label: 'Gain / Fade',            done: !!sc['pjm-sec-gain-fade'] },
+          { num: 6,  id: 'pjm-sec-uncontrollable',  label: 'Uncontrollable Issues',  done: !!sc['pjm-sec-uncontrollable'] },
+          { num: 7,  id: 'pjm-sec-safety',          label: 'Safety',                 done: !!sc['pjm-sec-safety'] },
+          { num: 8,  id: 'pjm-sec-schedule',        label: 'Schedule / Proc.',       done: !!sc['pjm-sec-schedule'] },
+          { num: 9,  id: 'pjm-sec-logistics',       label: 'Logistics',              done: !!sc['pjm-sec-logistics'] },
+          { num: 10, id: 'pjm-sec-virtual',         label: 'Virtual Construction',   done: !!sc['pjm-sec-virtual'] },
+          { num: 11, id: 'pjm-sec-tool-crib',       label: 'Tool Crib',              done: !!sc['pjm-sec-tool-crib'] },
+          { num: 12, id: 'pjm-sec-estimating',      label: 'Estimating',             done: !!sc['pjm-sec-estimating'] },
+          { num: 13, id: 'pjm-sec-warranty',        label: 'Warranty & Service',     done: !!sc['pjm-sec-warranty'] },
+          { num: 14, id: 'pjm-sec-cost-contract',   label: 'Cost & Contract',        done: !!sc['pjm-sec-cost-contract'] },
+          { num: 15, id: 'pjm-sec-general',         label: 'General Comments',       done: !!sc['pjm-sec-general'] },
+          { num: 16, id: 'pjm-sec-risk',            label: 'Risk Outcomes',          done: !!sc['pjm-sec-risk'] },
+          { num: 17, id: 'pjm-sec-lessons',         label: 'Lessons Learned',        done: !!sc['pjm-sec-lessons'] },
+        ];
+        const doneCount = circles.filter(c => c.done).length;
+        return (
+          <div style={{ background: 'linear-gradient(135deg, #0f2a4e 0%, #1e3a5f 100%)', borderRadius: 10, padding: '0.875rem 1.25rem', marginBottom: '1rem' }}>
+            <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#93c5fd', marginBottom: '0.625rem', letterSpacing: '0.05em' }}>
+              SECTION PROGRESS — {doneCount} / {circles.length} COMPLETE
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem 0.75rem' }}>
+              {circles.map(({ num, id, label, done }) => (
+                <button
+                  key={id}
+                  onClick={() => scrollTo(id)}
+                  title={`Go to ${label}`}
+                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                >
+                  <div style={{
+                    width: 28, height: 28, borderRadius: '50%',
+                    background: done ? '#16a34a' : 'rgba(255,255,255,0.15)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: '0.7rem', fontWeight: 700, color: 'white',
+                  }}>
+                    {done ? '✓' : num}
+                  </div>
+                  <span style={{ fontSize: '0.6rem', fontWeight: done ? 700 : 400, color: done ? '#86efac' : '#93c5fd', textAlign: 'center', maxWidth: 68 }}>
+                    {label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* ══════════════════════════════════════════════════════════
           TAB 1 — POST-PROJECT INFORMATION
           ══════════════════════════════════════════════════════════ */}
@@ -352,7 +446,7 @@ const PostJobMeetingPage: React.FC = () => {
       </div>
 
       {/* Project Overview */}
-      <Section title="Project Overview" sub="Dates, contract value, and meeting summary" defaultOpen>
+      <Section title="Project Overview" sub="Dates, contract value, and meeting summary" defaultOpen id="pjm-sec-overview">
         {/* Auto-pulled facts */}
         <div className="pjm-auto-block">
           <div className="pjm-auto-block-title">
@@ -362,7 +456,9 @@ const PostJobMeetingPage: React.FC = () => {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '0.625rem', fontSize: '0.875rem' }}>
             {[
               { label: 'Start Date', value: fmtDate(project?.start_date) },
-              { label: 'End Date', value: fmtDate(project?.end_date) },
+              { label: 'End Date', value: fmtDate(contract?.end_date ?? project?.end_date) },
+              { label: 'City / State', value: contract?.ship_city ? `${contract.ship_city}, ${contract.ship_state || ''}`.trim().replace(/,$/, '') : (project?.ship_city ? `${project.ship_city}, ${project.ship_state || ''}` : '—') },
+              { label: 'Billing Type', value: contract?.bill_method || '—' },
               { label: 'Contract Value', value: fmt(contract?.contract_amount) },
               { label: 'Earned Revenue', value: fmt(contract?.earned_revenue) },
               { label: 'Final GP%', value: contract?.gross_profit_percent != null ? (parseFloat(String(contract.gross_profit_percent)) * 100).toFixed(1) + '%' : '—' },
@@ -378,215 +474,178 @@ const PostJobMeetingPage: React.FC = () => {
         </div>
 
         {/* Editable fields */}
-        <div className="pjm-two-col" style={{ marginBottom: '1rem' }}>
-          <div>
-            <label className="pjm-field-label">Overall Project Rating</label>
-            <StarRating value={summary.overall_rating} onChange={v => setSummary(s => ({ ...s, overall_rating: v as 1|2|3|4|5 }))} />
+        <div style={{ marginBottom: '1rem' }}>
+          <label className="pjm-field-label">Overall Project Rating</label>
+          <StarRating value={summary.overall_rating} onChange={v => setSummary(s => ({ ...s, overall_rating: v as 1|2|3|4|5 }))} />
+        </div>
+
+        {/* Case Study — Story */}
+        <div style={{ marginBottom: '1rem' }}>
+          <div style={groupLabelStyle}>Story</div>
+          <div className="pjm-two-col" style={{ marginBottom: '0.75rem' }}>
+            <div>
+              <label className="pjm-field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                Title / Headline <span style={{ color: '#dc2626' }}>*</span>
+                {!caseStudy.title && project?.name && <span style={{ fontSize: '0.7rem', color: '#6b7280', fontWeight: 400 }}>auto from project name — override to customize</span>}
+              </label>
+              <input className="pjm-input"
+                value={caseStudy.title ?? project?.name ?? ''}
+                placeholder="Case study headline…"
+                onChange={e => setCaseStudy(c => ({ ...c, title: e.target.value }))} />
+            </div>
+            <div>
+              <label className="pjm-field-label">Subtitle</label>
+              <input className="pjm-input" value={caseStudy.subtitle || ''} placeholder="e.g. 48,000 SF Cleanroom Mechanical Package" onChange={e => setCaseStudy(c => ({ ...c, subtitle: e.target.value }))} />
+            </div>
           </div>
           <div>
-            <label className="pjm-field-label">Punch List Status</label>
-            <input className="pjm-input" value={summary.punch_list_status || ''} placeholder="e.g. 100% complete, 3 items open…" onChange={e => setSummary(s => ({ ...s, punch_list_status: e.target.value }))} />
-          </div>
-          <div>
-            <label className="pjm-field-label">Safety Incidents</label>
-            <input type="number" className="pjm-input" style={{ width: 100 }} min={0} value={summary.safety_incident_count ?? ''} placeholder="0" onChange={e => setSummary(s => ({ ...s, safety_incident_count: e.target.value === '' ? undefined : Number(e.target.value) }))} />
-          </div>
-          <div>
-            <label className="pjm-field-label">Safety Notes</label>
-            <input className="pjm-input" value={summary.safety_notes || ''} placeholder="TRIR, notable incidents, awards…" onChange={e => setSummary(s => ({ ...s, safety_notes: e.target.value }))} />
+            <label className="pjm-field-label">Executive Summary</label>
+            <textarea className="pjm-textarea" rows={2} value={caseStudy.executive_summary || ''} placeholder="2-3 sentence overview for the reader…" onChange={e => setCaseStudy(c => ({ ...c, executive_summary: e.target.value }))} />
           </div>
         </div>
-        <div>
-          <label className="pjm-field-label">Meeting Notes / General Comments</label>
-          <textarea className="pjm-textarea" rows={4} value={summary.meeting_notes || ''} placeholder="Overall narrative about the project outcome, key highlights, executive summary…" onChange={e => setSummary(s => ({ ...s, meeting_notes: e.target.value }))} />
+
+        {/* Case Study — Content */}
+        <div style={{ marginBottom: '1rem' }}>
+          <div style={groupLabelStyle}>Content</div>
+          <div style={{ marginBottom: '0.75rem' }}>
+            <label className="pjm-field-label">Challenge <span style={{ color: '#dc2626' }}>*</span></label>
+            <textarea className="pjm-textarea" rows={3} value={caseStudy.challenge || ''} placeholder="What was the problem or complexity the client faced?" onChange={e => setCaseStudy(c => ({ ...c, challenge: e.target.value }))} />
+          </div>
+          <div style={{ marginBottom: '0.75rem' }}>
+            <label className="pjm-field-label">Solution <span style={{ color: '#dc2626' }}>*</span></label>
+            <textarea className="pjm-textarea" rows={3} value={caseStudy.solution || ''} placeholder="How did Tweet Garot solve it?" onChange={e => setCaseStudy(c => ({ ...c, solution: e.target.value }))} />
+          </div>
+          <div>
+            <label className="pjm-field-label">Results <span style={{ color: '#dc2626' }}>*</span></label>
+            <textarea className="pjm-textarea" rows={3} value={caseStudy.results || ''} placeholder="Measurable outcomes, on-time delivery, cost performance, client satisfaction…" onChange={e => setCaseStudy(c => ({ ...c, results: e.target.value }))} />
+          </div>
+        </div>
+
+        {/* Case Study — Classification */}
+        <div style={{ marginBottom: '1rem' }}>
+          <div style={groupLabelStyle}>Classification</div>
+          <div className="pjm-two-col" style={{ marginBottom: '0.75rem' }}>
+            <div>
+              <label className="pjm-field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                Market
+                {project?.market && !caseStudy.market && <span style={{ fontSize: '0.7rem', color: '#6b7280', fontWeight: 400 }}>auto from project</span>}
+              </label>
+              <select className="pjm-input" value={caseStudy.market || project?.market || ''} onChange={e => setCaseStudy(c => ({ ...c, market: e.target.value }))}>
+                <option value="">Select…</option>
+                {MARKETS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+                {(() => { const v = caseStudy.market || project?.market || ''; return v && !MARKETS.find(m => m.value === v) ? <option value={v}>{v}</option> : null; })()}
+              </select>
+            </div>
+            <div>
+              <label className="pjm-field-label">Project Size</label>
+              <select className="pjm-input" value={caseStudy.project_size || ''} onChange={e => setCaseStudy(c => ({ ...c, project_size: e.target.value }))}>
+                <option value="">Select…</option>
+                <option value="Small">Small (&lt;$1M)</option>
+                <option value="Medium">Medium ($1M–$5M)</option>
+                <option value="Large">Large ($5M+)</option>
+              </select>
+            </div>
+          </div>
+          <div className="pjm-two-col">
+            <div>
+              <label className="pjm-field-label">Construction Type</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 8px' }}>
+                {CS_CONSTRUCTION_TYPES.map(t => (
+                  <label key={t} style={checkStyle}>
+                    <input type="checkbox" checked={(caseStudy.construction_type || []).includes(t)} onChange={() => setCaseStudy(c => ({ ...c, construction_type: toggleArr(c.construction_type, t) }))} />
+                    {t}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="pjm-field-label">Services Provided</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 8px' }}>
+                {CS_SERVICES.map(s => (
+                  <label key={s} style={checkStyle}>
+                    <input type="checkbox" checked={(caseStudy.services_provided || []).includes(s)} onChange={() => setCaseStudy(c => ({ ...c, services_provided: toggleArr(c.services_provided, s) }))} />
+                    {s}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Case Study — Metrics */}
+        <div style={{ marginBottom: '1rem' }}>
+          <div style={groupLabelStyle}>Metrics</div>
+          <div className="pjm-two-col">
+            <div>
+              <label className="pjm-field-label">Cost Savings ($)</label>
+              <input type="number" className="pjm-input" value={caseStudy.cost_savings ?? ''} placeholder="0" onChange={e => setCaseStudy(c => ({ ...c, cost_savings: e.target.value === '' ? undefined : Number(e.target.value) }))} />
+            </div>
+            <div>
+              <label className="pjm-field-label">Timeline Improvement (days)</label>
+              <input type="number" className="pjm-input" value={caseStudy.timeline_improvement_days ?? ''} placeholder="0" onChange={e => setCaseStudy(c => ({ ...c, timeline_improvement_days: e.target.value === '' ? undefined : Number(e.target.value) }))} />
+            </div>
+            <div>
+              <label className="pjm-field-label">Quality Score (%)</label>
+              <input type="number" className="pjm-input" value={caseStudy.quality_score ?? ''} placeholder="0–100" min={0} max={100} onChange={e => setCaseStudy(c => ({ ...c, quality_score: e.target.value === '' ? undefined : Number(e.target.value) }))} />
+            </div>
+          </div>
+        </div>
+
+        {/* Case Study — Images */}
+        <div style={{ marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: '0.375rem' }}>
+            <div style={groupLabelStyle}>Project Images <span style={{ color: '#dc2626' }}>*</span></div>
+            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: pjmImages.length >= 3 ? '#065f46' : '#dc2626', background: pjmImages.length >= 3 ? '#d1fae5' : '#fee2e2', borderRadius: 20, padding: '1px 10px' }}>
+              {pjmImages.length}/3 required
+            </div>
+          </div>
+          <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 6, padding: '8px 12px', fontSize: '0.8rem', color: '#78350f', marginBottom: '0.75rem', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+            <span style={{ fontSize: '1rem', flexShrink: 0 }}>★</span>
+            <span><strong>Upload high-quality images only.</strong> These will be used in marketing case studies and proposals. Use professional jobsite photos — finished work, clean installations, unique scopes.</span>
+          </div>
+          <label style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', border: '2px dashed #cbd5e1', borderRadius: 8, padding: '24px 16px', cursor: 'pointer', background: '#f8fafc', marginBottom: '0.75rem' }}>
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple style={{ display: 'none' }} onChange={e => handleImageUpload(e.target.files)} disabled={imageUploading} />
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} style={{ width: 32, height: 32, color: '#94a3b8', marginBottom: 8 }}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
+            </svg>
+            <span style={{ fontSize: '0.8rem', color: '#6b7280' }}>{imageUploading ? 'Uploading…' : 'Click to upload images (JPG, PNG, WEBP)'}</span>
+          </label>
+          {pjmImages.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 10 }}>
+              {pjmImages.map(img => (
+                <div key={img.id} style={{ border: '1px solid #e2e8f0', borderRadius: 6, overflow: 'hidden', background: '#fff', position: 'relative' }}>
+                  <img src={img.image_url || img.file_path} alt={img.caption || img.file_name} style={{ width: '100%', height: 110, objectFit: 'cover', display: 'block' }} />
+                  <div style={{ padding: '6px 8px' }}>
+                    <input type="text" placeholder="Caption…" defaultValue={img.caption || ''}
+                      style={{ width: '100%', border: 'none', borderBottom: '1px solid #e2e8f0', fontSize: '0.75rem', outline: 'none', background: 'transparent', padding: '2px 0' }}
+                      onBlur={e => { if (e.target.value !== (img.caption || '')) postJobMeetingApi.updateImage(pid, img.id, { caption: e.target.value }).then(() => refetchImages()); }} />
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.7rem', color: '#6b7280', cursor: 'pointer' }}>
+                        <input type="checkbox" checked={img.is_hero_image} onChange={e => postJobMeetingApi.updateImage(pid, img.id, { is_hero_image: e.target.checked }).then(() => refetchImages())} />
+                        Hero
+                      </label>
+                      <button style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#dc2626', padding: 0, fontSize: '0.7rem' }} onClick={() => postJobMeetingApi.deleteImage(pid, img.id).then(() => refetchImages())}>Remove</button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="pjm-section-actions">
-          {updateSection.isPending && updateSection.variables?.section === 'project_summary' && <span className="pjm-saving">Saving…</span>}
-          <button className="pjm-btn-save" onClick={() => save('project_summary', summary)} disabled={updateSection.isPending}>Save</button>
+          {(updateSection.isPending && (updateSection.variables?.section === 'project_summary' || updateSection.variables?.section === 'case_study')) && <span className="pjm-saving">Saving…</span>}
+          <button className="pjm-btn-save" onClick={() => {
+            updateSection.mutate({ section: 'case_study', data: { ...caseStudy, market: caseStudy.market ?? project?.market ?? '' } });
+            markComplete('pjm-sec-overview', 'project_summary', summary);
+          }} style={{ background: sectionCompletion['pjm-sec-overview'] ? '#16a34a' : undefined }}>
+            {sectionCompletion['pjm-sec-overview'] ? '✓ Completed' : 'Mark Complete'}
+          </button>
         </div>
       </Section>
 
-      {/* Case Study */}
-      <Section title="Case Study" sub="Content and images for marketing use" defaultOpen>
-        {(() => {
-          const CS_SERVICES = [
-            'HVAC','Plumbing','Industrial Piping','Process Piping','Industrial Sheet Metal',
-            'Industrial Ventilation','Custom Equipment Design','Engineering',
-            'Building Automation Systems','Air Purification','BIM','Medical Gas','Dust Collection',
-          ];
-          const CS_CONSTRUCTION_TYPES = ['New Construction','Renovation','Retrofit','Addition','Service'];
-          const toggleArr = (arr: string[] | undefined, val: string): string[] => {
-            const a = arr || [];
-            return a.includes(val) ? a.filter(x => x !== val) : [...a, val];
-          };
-          const checkStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.825rem', cursor: 'pointer', padding: '2px 0' };
-          return (
-            <div>
-              {/* Story */}
-              <div style={{ marginBottom: '1rem' }}>
-                <div style={groupLabelStyle}>Story</div>
-                <div className="pjm-two-col" style={{ marginBottom: '0.75rem' }}>
-                  <div>
-                    <label className="pjm-field-label">Title / Headline <span style={{ color: '#dc2626' }}>*</span></label>
-                    <input className="pjm-input" value={caseStudy.title || ''} placeholder="e.g. BDW Meta Campus — High-Purity Process Piping" onChange={e => setCaseStudy(c => ({ ...c, title: e.target.value }))} />
-                  </div>
-                  <div>
-                    <label className="pjm-field-label">Subtitle</label>
-                    <input className="pjm-input" value={caseStudy.subtitle || ''} placeholder="e.g. 48,000 SF Cleanroom Mechanical Package" onChange={e => setCaseStudy(c => ({ ...c, subtitle: e.target.value }))} />
-                  </div>
-                </div>
-                <div>
-                  <label className="pjm-field-label">Executive Summary</label>
-                  <textarea className="pjm-textarea" rows={2} value={caseStudy.executive_summary || ''} placeholder="2-3 sentence overview for the reader…" onChange={e => setCaseStudy(c => ({ ...c, executive_summary: e.target.value }))} />
-                </div>
-              </div>
-
-              {/* Content */}
-              <div style={{ marginBottom: '1rem' }}>
-                <div style={groupLabelStyle}>Content</div>
-                <div style={{ marginBottom: '0.75rem' }}>
-                  <label className="pjm-field-label">Challenge <span style={{ color: '#dc2626' }}>*</span></label>
-                  <textarea className="pjm-textarea" rows={3} value={caseStudy.challenge || ''} placeholder="What was the problem or complexity the client faced?" onChange={e => setCaseStudy(c => ({ ...c, challenge: e.target.value }))} />
-                </div>
-                <div style={{ marginBottom: '0.75rem' }}>
-                  <label className="pjm-field-label">Solution <span style={{ color: '#dc2626' }}>*</span></label>
-                  <textarea className="pjm-textarea" rows={3} value={caseStudy.solution || ''} placeholder="How did Tweet Garot solve it?" onChange={e => setCaseStudy(c => ({ ...c, solution: e.target.value }))} />
-                </div>
-                <div>
-                  <label className="pjm-field-label">Results <span style={{ color: '#dc2626' }}>*</span></label>
-                  <textarea className="pjm-textarea" rows={3} value={caseStudy.results || ''} placeholder="Measurable outcomes, on-time delivery, cost performance, client satisfaction…" onChange={e => setCaseStudy(c => ({ ...c, results: e.target.value }))} />
-                </div>
-              </div>
-
-              {/* Classification */}
-              <div style={{ marginBottom: '1rem' }}>
-                <div style={groupLabelStyle}>Classification</div>
-                <div className="pjm-two-col" style={{ marginBottom: '0.75rem' }}>
-                  <div>
-                    <label className="pjm-field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      Market
-                      {project?.market && !caseStudy.market && <span style={{ fontSize: '0.7rem', color: '#6b7280', fontWeight: 400 }}>auto from project</span>}
-                    </label>
-                    <select className="pjm-input" value={caseStudy.market ?? project?.market ?? ''} onChange={e => setCaseStudy(c => ({ ...c, market: e.target.value }))}>
-                      <option value="">Select…</option>
-                      {MARKETS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="pjm-field-label">Project Size</label>
-                    <select className="pjm-input" value={caseStudy.project_size || ''} onChange={e => setCaseStudy(c => ({ ...c, project_size: e.target.value }))}>
-                      <option value="">Select…</option>
-                      <option value="Small">Small (&lt;$1M)</option>
-                      <option value="Medium">Medium ($1M–$5M)</option>
-                      <option value="Large">Large ($5M+)</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="pjm-two-col">
-                  <div>
-                    <label className="pjm-field-label">Construction Type</label>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 8px' }}>
-                      {CS_CONSTRUCTION_TYPES.map(t => (
-                        <label key={t} style={checkStyle}>
-                          <input type="checkbox" checked={(caseStudy.construction_type || []).includes(t)} onChange={() => setCaseStudy(c => ({ ...c, construction_type: toggleArr(c.construction_type, t) }))} />
-                          {t}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="pjm-field-label">Services Provided</label>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 8px' }}>
-                      {CS_SERVICES.map(s => (
-                        <label key={s} style={checkStyle}>
-                          <input type="checkbox" checked={(caseStudy.services_provided || []).includes(s)} onChange={() => setCaseStudy(c => ({ ...c, services_provided: toggleArr(c.services_provided, s) }))} />
-                          {s}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Metrics */}
-              <div style={{ marginBottom: '1rem' }}>
-                <div style={groupLabelStyle}>Metrics</div>
-                <div className="pjm-two-col">
-                  <div>
-                    <label className="pjm-field-label">Cost Savings ($)</label>
-                    <input type="number" className="pjm-input" value={caseStudy.cost_savings ?? ''} placeholder="0" onChange={e => setCaseStudy(c => ({ ...c, cost_savings: e.target.value === '' ? undefined : Number(e.target.value) }))} />
-                  </div>
-                  <div>
-                    <label className="pjm-field-label">Timeline Improvement (days)</label>
-                    <input type="number" className="pjm-input" value={caseStudy.timeline_improvement_days ?? ''} placeholder="0" onChange={e => setCaseStudy(c => ({ ...c, timeline_improvement_days: e.target.value === '' ? undefined : Number(e.target.value) }))} />
-                  </div>
-                  <div>
-                    <label className="pjm-field-label">Quality Score (%)</label>
-                    <input type="number" className="pjm-input" value={caseStudy.quality_score ?? ''} placeholder="0–100" min={0} max={100} onChange={e => setCaseStudy(c => ({ ...c, quality_score: e.target.value === '' ? undefined : Number(e.target.value) }))} />
-                  </div>
-                </div>
-              </div>
-
-              {/* Images */}
-              <div style={{ marginBottom: '1rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: '0.375rem' }}>
-                  <div style={groupLabelStyle}>Case Study Images <span style={{ color: '#dc2626' }}>*</span></div>
-                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: pjmImages.length >= 3 ? '#065f46' : '#dc2626', background: pjmImages.length >= 3 ? '#d1fae5' : '#fee2e2', borderRadius: 20, padding: '1px 10px' }}>
-                    {pjmImages.length}/3 required
-                  </div>
-                </div>
-                <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 6, padding: '8px 12px', fontSize: '0.8rem', color: '#78350f', marginBottom: '0.75rem', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                  <span style={{ fontSize: '1rem', flexShrink: 0 }}>★</span>
-                  <span><strong>Upload high-quality images only.</strong> These will be used in marketing case studies and proposals. Use professional jobsite photos — finished work, clean installations, unique scopes. Avoid blurry, cluttered, or construction-phase-only shots. Minimum 1MB recommended.</span>
-                </div>
-                {/* Upload area */}
-                <label style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', border: '2px dashed #cbd5e1', borderRadius: 8, padding: '24px 16px', cursor: 'pointer', background: '#f8fafc', marginBottom: '0.75rem' }}>
-                  <input type="file" accept="image/jpeg,image/png,image/webp" multiple style={{ display: 'none' }} onChange={e => handleImageUpload(e.target.files)} disabled={imageUploading} />
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} style={{ width: 32, height: 32, color: '#94a3b8', marginBottom: 8 }}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
-                  </svg>
-                  <span style={{ fontSize: '0.8rem', color: '#6b7280' }}>{imageUploading ? 'Uploading…' : 'Click to upload images (JPG, PNG, WEBP)'}</span>
-                </label>
-                {/* Image grid */}
-                {pjmImages.length > 0 && (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 10 }}>
-                    {pjmImages.map(img => (
-                      <div key={img.id} style={{ border: '1px solid #e2e8f0', borderRadius: 6, overflow: 'hidden', background: '#fff', position: 'relative' }}>
-                        <img src={img.image_url || img.file_path} alt={img.caption || img.file_name} style={{ width: '100%', height: 110, objectFit: 'cover', display: 'block' }} />
-                        <div style={{ padding: '6px 8px' }}>
-                          <input
-                            type="text"
-                            placeholder="Caption…"
-                            defaultValue={img.caption || ''}
-                            style={{ width: '100%', border: 'none', borderBottom: '1px solid #e2e8f0', fontSize: '0.75rem', outline: 'none', background: 'transparent', padding: '2px 0' }}
-                            onBlur={e => { if (e.target.value !== (img.caption || '')) postJobMeetingApi.updateImage(pid, img.id, { caption: e.target.value }).then(() => refetchImages()); }}
-                          />
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
-                            <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.7rem', color: '#6b7280', cursor: 'pointer' }}>
-                              <input type="checkbox" checked={img.is_hero_image} onChange={e => postJobMeetingApi.updateImage(pid, img.id, { is_hero_image: e.target.checked }).then(() => refetchImages())} />
-                              Hero
-                            </label>
-                            <button style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#dc2626', padding: 0, fontSize: '0.7rem' }} onClick={() => postJobMeetingApi.deleteImage(pid, img.id).then(() => refetchImages())}>Remove</button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="pjm-section-actions">
-                {updateSection.isPending && updateSection.variables?.section === 'case_study' && <span className="pjm-saving">Saving…</span>}
-                <button className="pjm-btn-save" onClick={() => save('case_study', { ...caseStudy, market: caseStudy.market ?? project?.market ?? '' })} disabled={updateSection.isPending}>Save</button>
-              </div>
-            </div>
-          );
-        })()}
-      </Section>
-
       {/* Team Performance */}
-      <Section title="Team Performance" sub="Project team roster and performance ratings" defaultOpen>
+      <Section title="Team Performance" sub="Project team roster and performance ratings" defaultOpen id="pjm-sec-team">
         {(() => {
           const members = teamPerf.members || [];
 
@@ -746,12 +805,15 @@ const PostJobMeetingPage: React.FC = () => {
 
         <div className="pjm-section-actions">
           {updateSection.isPending && updateSection.variables?.section === 'team_performance' && <span className="pjm-saving">Saving…</span>}
-          <button className="pjm-btn-save" onClick={() => save('team_performance', teamPerf)} disabled={updateSection.isPending}>Save</button>
+          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-team', 'team_performance', teamPerf)}
+            style={{ background: sectionCompletion['pjm-sec-team'] ? '#16a34a' : undefined }}>
+            {sectionCompletion['pjm-sec-team'] ? '✓ Completed' : 'Mark Complete'}
+          </button>
         </div>
       </Section>
 
       {/* Project Contacts */}
-      <Section title="Project Contacts" sub="GC, Owner, Architect, and other key contacts" defaultOpen>
+      <Section title="Project Contacts" sub="GC, Owner, Architect, and other key contacts" defaultOpen id="pjm-sec-contacts">
         {contacts.length > 0 && (() => {
           const getReview = (c: typeof contacts[0]): ContactReview => {
             const key = `${c.company}|${c.first_name}|${c.last_name}`;
@@ -775,7 +837,7 @@ const PostJobMeetingPage: React.FC = () => {
                 Project Companies & Contacts
               </div>
               <table className="pjm-team-table">
-                <thead><tr><th>Role</th><th>Company</th><th>Contact</th><th>Phone</th><th style={{ width: 110 }}>Rating</th><th>Notes</th></tr></thead>
+                <thead><tr><th>Role</th><th>Company</th><th>Contact</th><th style={{ width: 120 }}>Rating</th><th>Notes</th></tr></thead>
                 <tbody>
                   {contacts.map((c, i) => {
                     const review = getReview(c);
@@ -784,9 +846,8 @@ const PostJobMeetingPage: React.FC = () => {
                         <td>{COMPANY_ROLE_LABELS[c.company_role] || c.company_role}</td>
                         <td style={{ fontWeight: 500 }}>{c.company}</td>
                         <td>{c.first_name} {c.last_name}{c.title ? `, ${c.title}` : ''}</td>
-                        <td>{c.phone || '—'}</td>
                         <td><StarRating value={review.rating} onChange={v => updateReview(c, { rating: v as 1|2|3|4|5 })} /></td>
-                        <td><input type="text" value={review.notes || ''} placeholder="Notes…" onChange={e => updateReview(c, { notes: e.target.value })} style={{ width: '100%', border: 'none', background: 'transparent', fontSize: '0.8rem', outline: 'none', fontFamily: 'inherit' }} /></td>
+                        <td><input type="text" value={review.notes || ''} placeholder="Things to remember, would work with again, issues…" onChange={e => updateReview(c, { notes: e.target.value })} style={{ width: '100%', border: 'none', background: 'transparent', fontSize: '0.8rem', outline: 'none', fontFamily: 'inherit' }} /></td>
                       </tr>
                     );
                   })}
@@ -800,14 +861,14 @@ const PostJobMeetingPage: React.FC = () => {
         <div style={{ marginBottom: '1rem' }}>
           <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#374151', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.5rem' }}>Additional Contacts</div>
           <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
-            <thead><tr><th>Role</th><th>Name</th><th>Phone</th><th>Email</th><th style={{ width: 32 }}></th></tr></thead>
+            <thead><tr><th style={{ width: '18%' }}>Role</th><th style={{ width: '22%' }}>Name</th><th style={{ width: 120 }}>Rating</th><th>Notes</th><th style={{ width: 32 }}></th></tr></thead>
             <tbody>
               {(contactSum.additional_contacts || []).map((c, i) => (
                 <tr key={c.id}>
                   <td><input type="text" value={c.role} placeholder="Role" onChange={e => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.map((r, j) => j === i ? { ...r, role: e.target.value } : r) }))} /></td>
                   <td><input type="text" value={c.name} placeholder="Name" onChange={e => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.map((r, j) => j === i ? { ...r, name: e.target.value } : r) }))} /></td>
-                  <td><input type="text" value={c.phone || ''} placeholder="Phone" onChange={e => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.map((r, j) => j === i ? { ...r, phone: e.target.value } : r) }))} /></td>
-                  <td><input type="text" value={c.email || ''} placeholder="Email" onChange={e => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.map((r, j) => j === i ? { ...r, email: e.target.value } : r) }))} /></td>
+                  <td><StarRating value={c.rating} onChange={v => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.map((r, j) => j === i ? { ...r, rating: v as 1|2|3|4|5 } : r) }))} /></td>
+                  <td><input type="text" value={c.notes || ''} placeholder="Things to remember, would work with again, issues…" onChange={e => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.map((r, j) => j === i ? { ...r, notes: e.target.value } : r) }))} /></td>
                   <td><button className="pjm-btn-icon" onClick={() => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.filter((_, j) => j !== i) }))}><TrashIcon /></button></td>
                 </tr>
               ))}
@@ -823,7 +884,10 @@ const PostJobMeetingPage: React.FC = () => {
 
         <div className="pjm-section-actions">
           {updateSection.isPending && updateSection.variables?.section === 'contact_summary' && <span className="pjm-saving">Saving…</span>}
-          <button className="pjm-btn-save" onClick={() => save('contact_summary', contactSum)} disabled={updateSection.isPending}>Save</button>
+          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-contacts', 'contact_summary', contactSum)}
+            style={{ background: sectionCompletion['pjm-sec-contacts'] ? '#16a34a' : undefined }}>
+            {sectionCompletion['pjm-sec-contacts'] ? '✓ Completed' : 'Mark Complete'}
+          </button>
         </div>
       </Section>
 
@@ -835,7 +899,7 @@ const PostJobMeetingPage: React.FC = () => {
       </div>
 
       {/* Financial Summary */}
-      <Section title="Financial Summary" sub="Contract value, earned revenue, and cost breakdown" defaultOpen>
+      <Section title="Financial Summary" sub="Contract value, earned revenue, and cost breakdown" defaultOpen id="pjm-sec-financials">
         {/* Gain/Fade banner */}
         {gainFadePct != null && (
           <div className={`pjm-gain-banner ${gainBannerClass}`}>
@@ -865,118 +929,201 @@ const PostJobMeetingPage: React.FC = () => {
           </div>
         )}
 
-        {/* Cost breakdown table */}
-        <div className="pjm-auto-block">
-          <div className="pjm-auto-block-title">
-            <span className="pjm-auto-badge">AUTO</span>
-            Final Cost Summary by Cost Type
-          </div>
-          {costByType.length > 0 ? (
-            <table className="pjm-summary-table">
-              <thead>
-                <tr>
-                  <th>Cost Type</th>
-                  <th style={{ textAlign: 'right' }}>Estimated</th>
-                  <th style={{ textAlign: 'right' }}>JTD Actual</th>
-                  <th style={{ textAlign: 'right' }}>Variance</th>
-                  {costByType.some(r => r.est_hours! > 0 || r.jtd_hours! > 0) && (
-                    <><th style={{ textAlign: 'right' }}>Est. Hrs</th><th style={{ textAlign: 'right' }}>JTD Hrs</th></>
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {COST_TYPE_ORDER.map(ct => {
-                  const r = costByType.find(x => x.cost_type === ct);
-                  if (!r) return null;
-                  const variance = r.est_cost - r.jtd_cost;
-                  const hasHours = costByType.some(x => (x.est_hours! > 0 || x.jtd_hours! > 0));
-                  return (
-                    <tr key={ct}>
-                      <td>{r.label}</td>
-                      <td style={{ textAlign: 'right' }}>{fmt(r.est_cost)}</td>
-                      <td style={{ textAlign: 'right' }}>{fmt(r.jtd_cost)}</td>
-                      <td style={{ textAlign: 'right' }} className={variance >= 0 ? 'pjm-positive' : 'pjm-negative'}>{fmt(variance)}</td>
-                      {hasHours && <><td style={{ textAlign: 'right' }}>{r.est_hours ? r.est_hours.toLocaleString() : '—'}</td><td style={{ textAlign: 'right' }}>{r.jtd_hours ? r.jtd_hours.toLocaleString() : '—'}</td></>}
-                    </tr>
-                  );
-                })}
-                <tr className="totals">
-                  <td>TOTAL</td>
-                  <td style={{ textAlign: 'right' }}>{fmt(totalEst)}</td>
-                  <td style={{ textAlign: 'right' }}>{fmt(totalJtd)}</td>
-                  <td style={{ textAlign: 'right' }} className={totalVar >= 0 ? 'pjm-positive' : 'pjm-negative'}>{fmt(totalVar)}</td>
-                  {costByType.some(r => (r.est_hours! > 0 || r.jtd_hours! > 0)) && <><td /><td /></>}
-                </tr>
-              </tbody>
-            </table>
-          ) : (
-            <div style={{ color: '#9ca3af', fontSize: '0.8125rem', fontStyle: 'italic' }}>No Vista phase code data linked. Financial summary unavailable.</div>
-          )}
-        </div>
-
-        {/* Labor by Trade breakdown */}
-        {laborByTrade.length > 0 && (
-          <div className="pjm-auto-block">
-            <div className="pjm-auto-block-title">
-              <span className="pjm-auto-badge">AUTO</span>
-              Labor Hours, Cost &amp; Rates by Trade
+        {/* KPI Cards */}
+        {contract && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.65rem', margin: '1rem 0' }}>
+            {/* Contract */}
+            <div className="card" style={{ padding: '0.6rem 0.75rem' }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', borderBottom: '2px solid #cbd5e1', paddingBottom: '0.25rem', marginBottom: '0.4rem' }}>Contract</div>
+              {([
+                { label: 'Contract Value',   value: fmt(contract.contract_amount),     bold: true },
+                { label: 'Projected Revenue', value: fmt(contract.projected_revenue) },
+                { label: 'Earned Revenue',   value: fmt(contract.earned_revenue) },
+              ] as { label: string; value: string; bold?: boolean; color?: string }[]).map(({ label, value, bold }) => (
+                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '0.15rem 0', borderBottom: '1px solid #f1f5f9' }}>
+                  <span style={{ fontSize: '0.68rem', color: '#64748b' }}>{label}</span>
+                  <span style={{ fontSize: '0.78rem', fontWeight: bold ? 700 : 400, color: '#1e293b' }}>{value}</span>
+                </div>
+              ))}
             </div>
-            <table className="pjm-summary-table">
-              <thead>
-                <tr>
-                  <th>Trade</th>
-                  <th style={{ textAlign: 'right' }}>Est Hours</th>
-                  <th style={{ textAlign: 'right' }}>JTD Hours</th>
-                  <th style={{ textAlign: 'right' }}>Est Cost</th>
-                  <th style={{ textAlign: 'right' }}>JTD Cost</th>
-                  <th style={{ textAlign: 'right' }}>Variance</th>
-                  <th style={{ textAlign: 'right' }}>Est Rate</th>
-                  <th style={{ textAlign: 'right' }}>JTD Rate</th>
-                </tr>
-              </thead>
-              <tbody>
-                {laborByTrade.map(r => {
-                  const variance = r.est_cost - r.jtd_cost;
-                  const estRate = r.est_hours > 0 ? r.est_cost / r.est_hours : null;
-                  const jtdRate = r.jtd_hours > 0 ? r.jtd_cost / r.jtd_hours : null;
-                  return (
-                    <tr key={r.trade}>
-                      <td>{r.label}</td>
-                      <td style={{ textAlign: 'right' }}>{r.est_hours ? r.est_hours.toLocaleString() : '—'}</td>
-                      <td style={{ textAlign: 'right' }}>{r.jtd_hours ? r.jtd_hours.toLocaleString() : '—'}</td>
-                      <td style={{ textAlign: 'right' }}>{fmt(r.est_cost)}</td>
-                      <td style={{ textAlign: 'right' }}>{fmt(r.jtd_cost)}</td>
-                      <td style={{ textAlign: 'right' }} className={variance >= 0 ? 'pjm-positive' : 'pjm-negative'}>{fmt(variance)}</td>
-                      <td style={{ textAlign: 'right' }}>{estRate != null ? `$${estRate.toFixed(2)}` : '—'}</td>
-                      <td style={{ textAlign: 'right' }}>{jtdRate != null ? `$${jtdRate.toFixed(2)}` : '—'}</td>
-                    </tr>
-                  );
-                })}
-                {(() => {
-                  const totEH = laborByTrade.reduce((s, r) => s + r.est_hours, 0);
-                  const totJH = laborByTrade.reduce((s, r) => s + r.jtd_hours, 0);
-                  const totEC = laborByTrade.reduce((s, r) => s + r.est_cost, 0);
-                  const totJC = laborByTrade.reduce((s, r) => s + r.jtd_cost, 0);
-                  const totVar = totEC - totJC;
-                  const totEstRate = totEH > 0 ? totEC / totEH : null;
-                  const totJtdRate = totJH > 0 ? totJC / totJH : null;
-                  return (
-                    <tr className="totals">
-                      <td>TOTAL LABOR</td>
-                      <td style={{ textAlign: 'right' }}>{totEH ? totEH.toLocaleString() : '—'}</td>
-                      <td style={{ textAlign: 'right' }}>{totJH ? totJH.toLocaleString() : '—'}</td>
-                      <td style={{ textAlign: 'right' }}>{fmt(totEC)}</td>
-                      <td style={{ textAlign: 'right' }}>{fmt(totJC)}</td>
-                      <td style={{ textAlign: 'right' }} className={totVar >= 0 ? 'pjm-positive' : 'pjm-negative'}>{fmt(totVar)}</td>
-                      <td style={{ textAlign: 'right' }}>{totEstRate != null ? `$${totEstRate.toFixed(2)}` : '—'}</td>
-                      <td style={{ textAlign: 'right' }}>{totJtdRate != null ? `$${totJtdRate.toFixed(2)}` : '—'}</td>
-                    </tr>
-                  );
-                })()}
-              </tbody>
-            </table>
+            {/* Cost */}
+            <div className="card" style={{ padding: '0.6rem 0.75rem' }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', borderBottom: '2px solid #cbd5e1', paddingBottom: '0.25rem', marginBottom: '0.4rem' }}>Total Cost</div>
+              {([
+                { label: 'Estimated',  value: fmt(totalEst) },
+                { label: 'JTD Actual', value: fmt(totalJtd) },
+                { label: 'Variance',   value: fmt(totalVar), color: totalVar >= 0 ? '#16a34a' : '#dc2626', bold: true },
+              ] as { label: string; value: string; bold?: boolean; color?: string }[]).map(({ label, value, bold, color }) => (
+                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '0.15rem 0', borderBottom: '1px solid #f1f5f9' }}>
+                  <span style={{ fontSize: '0.68rem', color: '#64748b' }}>{label}</span>
+                  <span style={{ fontSize: '0.78rem', fontWeight: bold ? 700 : 400, color: color || '#1e293b' }}>{value}</span>
+                </div>
+              ))}
+            </div>
+            {/* Labor */}
+            {(() => {
+              const totalEstHrs = laborByTrade.reduce((s, r) => s + (r.est_hours || 0), 0);
+              const totalJtdHrs = laborByTrade.reduce((s, r) => s + (r.jtd_hours || 0), 0);
+              const hrsVar = totalEstHrs - totalJtdHrs;
+              const laborRow = costByType.find(r => r.cost_type === 1);
+              return (
+                <div className="card" style={{ padding: '0.6rem 0.75rem' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', borderBottom: '2px solid #cbd5e1', paddingBottom: '0.25rem', marginBottom: '0.4rem' }}>Labor</div>
+                  {([
+                    { label: 'Est. Cost',   value: fmt(laborRow?.est_cost) },
+                    { label: 'JTD Cost',    value: fmt(laborRow?.jtd_cost) },
+                    { label: 'Est. Hours',  value: totalEstHrs ? totalEstHrs.toLocaleString('en-US', { maximumFractionDigits: 1 }) : '—' },
+                    { label: 'JTD Hours',   value: totalJtdHrs ? totalJtdHrs.toLocaleString('en-US', { maximumFractionDigits: 1 }) : '—' },
+                    { label: 'Hour Var.',   value: hrsVar ? (hrsVar >= 0 ? '+' : '') + hrsVar.toLocaleString('en-US', { maximumFractionDigits: 1 }) : '—', color: hrsVar >= 0 ? '#16a34a' : '#dc2626', bold: true },
+                  ] as { label: string; value: string; bold?: boolean; color?: string }[]).map(({ label, value, bold, color }) => (
+                    <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '0.15rem 0', borderBottom: '1px solid #f1f5f9' }}>
+                      <span style={{ fontSize: '0.68rem', color: '#64748b' }}>{label}</span>
+                      <span style={{ fontSize: '0.78rem', fontWeight: bold ? 700 : 400, color: color || '#1e293b' }}>{value}</span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+            {/* Margins */}
+            <div className="card" style={{ padding: '0.6rem 0.75rem' }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', borderBottom: '2px solid #cbd5e1', paddingBottom: '0.25rem', marginBottom: '0.4rem' }}>Margins</div>
+              {([
+                { label: 'Original Margin', value: contract.original_estimated_margin_pct != null ? (parseFloat(String(contract.original_estimated_margin_pct)) * 100).toFixed(1) + '%' : '—' },
+                { label: 'Final GP%', value: contract.gross_profit_percent != null ? (parseFloat(String(contract.gross_profit_percent)) * 100).toFixed(1) + '%' : '—', color: contract.gross_profit_percent != null ? (parseFloat(String(contract.gross_profit_percent)) >= 0 ? '#16a34a' : '#dc2626') : undefined },
+                { label: 'Margin Drift', value: gainFadePct != null ? fmtPct(gainFadePct) : '—', color: gainFadePct != null ? (gainFadePct >= 0 ? '#16a34a' : '#dc2626') : undefined, bold: true },
+                { label: 'Dollar Gain/Fade', value: gainFadeDollars != null ? fmt(gainFadeDollars) : '—', color: gainFadeDollars != null ? (gainFadeDollars >= 0 ? '#16a34a' : '#dc2626') : undefined, bold: true },
+              ] as { label: string; value: string; bold?: boolean; color?: string }[]).map(({ label, value, bold, color }) => (
+                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '0.15rem 0', borderBottom: '1px solid #f1f5f9' }}>
+                  <span style={{ fontSize: '0.68rem', color: '#64748b' }}>{label}</span>
+                  <span style={{ fontSize: '0.78rem', fontWeight: bold ? 700 : 400, color: color || '#1e293b' }}>{value}</span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
+
+        {/* Cost breakdown table */}
+        {(() => {
+          const COST_TYPE_COLORS = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899'];
+          const hasHours = costByType.some(r => (r.est_hours! > 0 || r.jtd_hours! > 0));
+          const thS: React.CSSProperties = { textAlign: 'right', padding: '0.3rem 0.5rem', fontSize: '0.7rem', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.04em', borderBottom: '1px solid #e5e7eb', background: '#f9fafb' };
+          const tdS: React.CSSProperties = { textAlign: 'right', padding: '0.35rem 0.5rem', fontSize: '0.8125rem', borderBottom: '1px solid #f3f4f6' };
+          return (
+            <div className="pjm-auto-block">
+              <div className="pjm-auto-block-title"><span className="pjm-auto-badge">AUTO</span>Final Cost Summary by Cost Type</div>
+              {costByType.length > 0 ? (
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ ...thS, textAlign: 'left' }}>Cost Type</th>
+                      <th style={thS}>Estimated</th>
+                      <th style={thS}>JTD Actual</th>
+                      <th style={thS}>Variance</th>
+                      {hasHours && <><th style={thS}>Est. Hrs</th><th style={thS}>JTD Hrs</th></>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {COST_TYPE_ORDER.map((ct, i) => {
+                      const r = costByType.find(x => x.cost_type === ct);
+                      if (!r) return null;
+                      const variance = r.est_cost - r.jtd_cost;
+                      return (
+                        <tr key={ct} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                          <td style={{ ...tdS, textAlign: 'left', fontWeight: 600 }}>
+                            <span style={{ display: 'inline-block', width: '1.2rem', height: '1.2rem', lineHeight: '1.2rem', textAlign: 'center', borderRadius: '3px', marginRight: '0.4rem', backgroundColor: COST_TYPE_COLORS[i] || '#94a3b8', color: '#fff', fontSize: '0.65rem', fontWeight: 700 }}>{i + 1}</span>
+                            {r.label}
+                          </td>
+                          <td style={tdS}>{fmt(r.est_cost)}</td>
+                          <td style={tdS}>{fmt(r.jtd_cost)}</td>
+                          <td style={{ ...tdS, fontWeight: 600, color: variance >= 0 ? '#16a34a' : '#dc2626' }}>{fmt(variance)}</td>
+                          {hasHours && <><td style={tdS}>{r.est_hours ? r.est_hours.toLocaleString() : '—'}</td><td style={{ ...tdS, color: r.jtd_hours && r.est_hours && r.jtd_hours > r.est_hours ? '#dc2626' : undefined }}>{r.jtd_hours ? r.jtd_hours.toLocaleString() : '—'}</td></>}
+                        </tr>
+                      );
+                    })}
+                    <tr style={{ borderTop: '2px solid #e5e7eb' }}>
+                      <td style={{ ...tdS, textAlign: 'left', fontWeight: 700 }}>Total for Contract</td>
+                      <td style={{ ...tdS, fontWeight: 700 }}>{fmt(totalEst)}</td>
+                      <td style={{ ...tdS, fontWeight: 700 }}>{fmt(totalJtd)}</td>
+                      <td style={{ ...tdS, fontWeight: 700, color: totalVar >= 0 ? '#16a34a' : '#dc2626' }}>{fmt(totalVar)}</td>
+                      {hasHours && <><td /><td /></>}
+                    </tr>
+                  </tbody>
+                </table>
+              ) : (
+                <div style={{ color: '#9ca3af', fontSize: '0.8125rem', fontStyle: 'italic' }}>No Vista phase code data linked. Financial summary unavailable.</div>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* Labor by Trade breakdown */}
+        {laborByTrade.length > 0 && (() => {
+          const TRADE_ABBR: Record<string, string> = { pf: 'PF', sm: 'SM', pl: 'PL', admin: 'AD', other: '?' };
+          const TRADE_COLORS: Record<string, string> = { pf: '#2563eb', sm: '#10b981', pl: '#8b5cf6', admin: '#f59e0b', other: '#94a3b8' };
+          const thS: React.CSSProperties = { textAlign: 'right', padding: '0.3rem 0.5rem', fontSize: '0.7rem', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.04em', borderBottom: '1px solid #e5e7eb', background: '#f9fafb' };
+          const tdS: React.CSSProperties = { textAlign: 'right', padding: '0.35rem 0.5rem', fontSize: '0.8125rem', borderBottom: '1px solid #f3f4f6' };
+          const totEH = laborByTrade.reduce((s, r) => s + r.est_hours, 0);
+          const totJH = laborByTrade.reduce((s, r) => s + r.jtd_hours, 0);
+          const totEC = laborByTrade.reduce((s, r) => s + r.est_cost, 0);
+          const totJC = laborByTrade.reduce((s, r) => s + r.jtd_cost, 0);
+          const totVar = totEC - totJC;
+          const totEstRate = totEH > 0 ? totEC / totEH : null;
+          const totJtdRate = totJH > 0 ? totJC / totJH : null;
+          return (
+            <div className="pjm-auto-block">
+              <div className="pjm-auto-block-title"><span className="pjm-auto-badge">AUTO</span>Labor Breakdown</div>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
+                <thead>
+                  <tr>
+                    <th style={{ ...thS, textAlign: 'left' }}>Trade</th>
+                    <th style={thS}>Est Hrs</th>
+                    <th style={thS}>JTD Hrs</th>
+                    <th style={thS}>Est Cost</th>
+                    <th style={thS}>JTD Cost</th>
+                    <th style={thS}>Variance</th>
+                    <th style={thS}>Est Rate</th>
+                    <th style={thS}>JTD Rate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {laborByTrade.map(r => {
+                    const variance = r.est_cost - r.jtd_cost;
+                    const estRate = r.est_hours > 0 ? r.est_cost / r.est_hours : null;
+                    const jtdRate = r.jtd_hours > 0 ? r.jtd_cost / r.jtd_hours : null;
+                    const tradeKey = (r.trade || '').toLowerCase();
+                    const abbr = TRADE_ABBR[tradeKey] || r.trade?.slice(0, 2).toUpperCase() || '?';
+                    const color = TRADE_COLORS[tradeKey] || '#94a3b8';
+                    return (
+                      <tr key={`${r.trade}-${r.location}`} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                        <td style={{ ...tdS, textAlign: 'left', fontWeight: 600 }}>
+                          <span style={{ display: 'inline-block', width: '1.2rem', height: '1.2rem', lineHeight: '1.2rem', textAlign: 'center', borderRadius: '3px', marginRight: '0.4rem', backgroundColor: color, color: '#fff', fontSize: '0.55rem', fontWeight: 700 }}>{abbr}</span>
+                          {r.label}
+                        </td>
+                        <td style={tdS}>{r.est_hours ? r.est_hours.toLocaleString('en-US', { maximumFractionDigits: 1 }) : '—'}</td>
+                        <td style={{ ...tdS, color: r.jtd_hours > r.est_hours ? '#dc2626' : undefined }}>{r.jtd_hours ? r.jtd_hours.toLocaleString('en-US', { maximumFractionDigits: 1 }) : '—'}</td>
+                        <td style={tdS}>{fmt(r.est_cost)}</td>
+                        <td style={tdS}>{fmt(r.jtd_cost)}</td>
+                        <td style={{ ...tdS, fontWeight: 600, color: variance >= 0 ? '#16a34a' : '#dc2626' }}>{fmt(variance)}</td>
+                        <td style={tdS}>{estRate != null ? `$${estRate.toFixed(2)}` : '—'}</td>
+                        <td style={tdS}>{jtdRate != null ? `$${jtdRate.toFixed(2)}` : '—'}</td>
+                      </tr>
+                    );
+                  })}
+                  <tr style={{ borderTop: '2px solid #e5e7eb' }}>
+                    <td style={{ ...tdS, textAlign: 'left', fontWeight: 700 }}>Total Labor</td>
+                    <td style={{ ...tdS, fontWeight: 700 }}>{totEH ? totEH.toLocaleString('en-US', { maximumFractionDigits: 1 }) : '—'}</td>
+                    <td style={{ ...tdS, fontWeight: 700, color: totJH > totEH ? '#dc2626' : undefined }}>{totJH ? totJH.toLocaleString('en-US', { maximumFractionDigits: 1 }) : '—'}</td>
+                    <td style={{ ...tdS, fontWeight: 700 }}>{fmt(totEC)}</td>
+                    <td style={{ ...tdS, fontWeight: 700 }}>{fmt(totJC)}</td>
+                    <td style={{ ...tdS, fontWeight: 700, color: totVar >= 0 ? '#16a34a' : '#dc2626' }}>{fmt(totVar)}</td>
+                    <td style={{ ...tdS, fontWeight: 700 }}>{totEstRate != null ? `$${totEstRate.toFixed(2)}` : '—'}</td>
+                    <td style={{ ...tdS, fontWeight: 700 }}>{totJtdRate != null ? `$${totJtdRate.toFixed(2)}` : '—'}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
 
         {/* Contract summary */}
         {contract && (
@@ -1013,12 +1160,15 @@ const PostJobMeetingPage: React.FC = () => {
 
         <div className="pjm-section-actions">
           {updateSection.isPending && updateSection.variables?.section === 'financials' && <span className="pjm-saving">Saving…</span>}
-          <button className="pjm-btn-save" onClick={() => save('financials', financials)} disabled={updateSection.isPending}>Save</button>
+          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-financials', 'financials', financials)}
+            style={{ background: sectionCompletion['pjm-sec-financials'] ? '#16a34a' : undefined }}>
+            {sectionCompletion['pjm-sec-financials'] ? '✓ Completed' : 'Mark Complete'}
+          </button>
         </div>
       </Section>
 
       {/* Gain / Fade Detail */}
-      <Section title="Gain / Fade Detail" sub="Category-level gain and fade breakdown" defaultOpen>
+      <Section title="Gain / Fade Detail" sub="Category-level gain and fade breakdown" defaultOpen id="pjm-sec-gain-fade">
         {gainFadePct != null && (
           <div className={`pjm-gain-banner ${gainBannerClass}`} style={{ marginBottom: '1rem' }}>
             <div className="pjm-gain-item">
@@ -1090,53 +1240,83 @@ const PostJobMeetingPage: React.FC = () => {
 
         <div className="pjm-section-actions">
           {updateSection.isPending && updateSection.variables?.section === 'gain_fade' && <span className="pjm-saving">Saving…</span>}
-          <button className="pjm-btn-save" onClick={() => save('gain_fade', gainFade)} disabled={updateSection.isPending}>Save</button>
+          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-gain-fade', 'gain_fade', gainFade)}
+            style={{ background: sectionCompletion['pjm-sec-gain-fade'] ? '#16a34a' : undefined }}>
+            {sectionCompletion['pjm-sec-gain-fade'] ? '✓ Completed' : 'Mark Complete'}
+          </button>
         </div>
       </Section>
 
-      {/* Cost Review */}
-      <Section title="Cost Review — Notable Items" sub="Subcontractor final values, major material buys, notable variances" defaultOpen>
-        <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
-          <thead>
-            <tr>
-              <th style={{ width: '15%' }}>Category</th>
-              <th style={{ width: '25%' }}>Description</th>
-              <th style={{ width: '12%', textAlign: 'right' }}>Estimated</th>
-              <th style={{ width: '12%', textAlign: 'right' }}>Final</th>
-              <th>Notes</th>
-              <th style={{ width: 32 }}></th>
-            </tr>
-          </thead>
-          <tbody>
-            {(costReview.items || []).map((item, i) => (
-              <tr key={item.id}>
-                <td>
-                  <select value={item.category} onChange={e => setCostReview(cr => ({ ...cr, items: cr.items?.map((r, j) => j === i ? { ...r, category: e.target.value } : r) }))}>
-                    <option value="">Select…</option>
-                    <option value="Labor">Labor</option>
-                    <option value="Material">Material</option>
-                    <option value="Subcontract">Subcontract</option>
-                    <option value="Equipment">Equipment</option>
-                    <option value="General Conditions">Gen. Conditions</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </td>
-                <td><input type="text" value={item.description} placeholder="Description" onChange={e => setCostReview(cr => ({ ...cr, items: cr.items?.map((r, j) => j === i ? { ...r, description: e.target.value } : r) }))} /></td>
-                <td><input type="number" value={item.est_cost ?? ''} placeholder="$0" onChange={e => setCostReview(cr => ({ ...cr, items: cr.items?.map((r, j) => j === i ? { ...r, est_cost: e.target.value === '' ? undefined : Number(e.target.value) } : r) }))} /></td>
-                <td><input type="number" value={item.final_cost ?? ''} placeholder="$0" onChange={e => setCostReview(cr => ({ ...cr, items: cr.items?.map((r, j) => j === i ? { ...r, final_cost: e.target.value === '' ? undefined : Number(e.target.value) } : r) }))} /></td>
-                <td><input type="text" value={item.notes || ''} placeholder="Notes…" onChange={e => setCostReview(cr => ({ ...cr, items: cr.items?.map((r, j) => j === i ? { ...r, notes: e.target.value } : r) }))} /></td>
-                <td><button className="pjm-btn-icon" onClick={() => setCostReview(cr => ({ ...cr, items: cr.items?.filter((_, j) => j !== i) }))}><TrashIcon /></button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="pjm-add-row-bar">
-          <button className="pjm-btn-ghost" onClick={() => setCostReview(cr => ({ ...cr, items: [...(cr.items || []), { id: uid(), category: '', description: '' }] }))}>+ Add Item</button>
-        </div>
+      {/* Meeting Notes Sections — item + explanation tables */}
+      {([
+        { key: 'uncontrollable_issues', label: 'Uncontrollable Issues',    id: 'pjm-sec-uncontrollable' },
+        { key: 'safety_discussion',     label: 'Safety',                   id: 'pjm-sec-safety' },
+        { key: 'schedule_procurement',  label: 'Schedule / Procurement',   id: 'pjm-sec-schedule' },
+        { key: 'logistics',             label: 'Logistics',                id: 'pjm-sec-logistics' },
+        { key: 'virtual_construction',  label: 'Virtual Construction',     id: 'pjm-sec-virtual' },
+        { key: 'tool_crib',             label: 'Tool Crib',                id: 'pjm-sec-tool-crib' },
+        { key: 'estimating',            label: 'Estimating',               id: 'pjm-sec-estimating' },
+        { key: 'warranty_service',      label: 'Warranty and Service',     id: 'pjm-sec-warranty' },
+        { key: 'cost_contract_review',  label: 'Cost and Contract Review', id: 'pjm-sec-cost-contract' },
+      ] as { key: keyof Pick<typeof summary, 'uncontrollable_issues' | 'safety_discussion' | 'schedule_procurement' | 'logistics' | 'virtual_construction' | 'tool_crib' | 'estimating' | 'warranty_service' | 'cost_contract_review'>; label: string; id: string }[]).map(({ key, label, id }) => {
+        const items = (summary[key] as PostMeetingNoteItem[] | undefined) || [];
+        const addItem = () => setSummary(s => ({ ...s, [key]: [...((s[key] as PostMeetingNoteItem[]) || []), { id: uid(), item: '', explanation: '' }] }));
+        const updateItem = (i: number, field: 'item' | 'explanation', val: string) =>
+          setSummary(s => ({ ...s, [key]: ((s[key] as PostMeetingNoteItem[]) || []).map((r, j) => j === i ? { ...r, [field]: val } : r) }));
+        const removeItem = (i: number) =>
+          setSummary(s => ({ ...s, [key]: ((s[key] as PostMeetingNoteItem[]) || []).filter((_, j) => j !== i) }));
+        return (
+          <Section key={key} title={label} defaultOpen id={id}>
+            <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
+              <thead>
+                <tr>
+                  <th style={{ width: '30%' }}>Item</th>
+                  <th>Explanation</th>
+                  <th style={{ width: 32 }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((row, i) => (
+                  <tr key={row.id}>
+                    <td><input type="text" value={row.item} placeholder="Topic or item…" onChange={e => updateItem(i, 'item', e.target.value)} /></td>
+                    <td className="pjm-td-explanation">
+                      <textarea
+                        value={row.explanation}
+                        placeholder="Details or explanation…"
+                        rows={1}
+                        onChange={e => { updateItem(i, 'explanation', e.target.value); }}
+                        onInput={e => { const t = e.target as HTMLTextAreaElement; t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }}
+                        ref={el => { if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }}
+                      />
+                    </td>
+                    <td style={{ verticalAlign: 'top', paddingTop: '0.4rem' }}><button className="pjm-btn-icon" onClick={() => removeItem(i)}><TrashIcon /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="pjm-add-row-bar">
+              <button className="pjm-btn-ghost" onClick={addItem}>+ Add Item</button>
+            </div>
+            <div className="pjm-section-actions">
+              {updateSection.isPending && updateSection.variables?.section === 'project_summary' && <span className="pjm-saving">Saving…</span>}
+              <button className="pjm-btn-save" onClick={() => markComplete(id, 'project_summary', summary)}
+                style={{ background: sectionCompletion[id] ? '#16a34a' : undefined }}>
+                {sectionCompletion[id] ? '✓ Completed' : 'Mark Complete'}
+              </button>
+            </div>
+          </Section>
+        );
+      })}
 
+      {/* General Comments — free-text */}
+      <Section title="General Comments" defaultOpen id="pjm-sec-general">
+        <textarea className="pjm-textarea" rows={5} value={summary.meeting_notes || ''} onChange={e => setSummary(s => ({ ...s, meeting_notes: e.target.value }))} />
         <div className="pjm-section-actions">
-          {updateSection.isPending && updateSection.variables?.section === 'cost_review' && <span className="pjm-saving">Saving…</span>}
-          <button className="pjm-btn-save" onClick={() => save('cost_review', costReview)} disabled={updateSection.isPending}>Save</button>
+          {updateSection.isPending && updateSection.variables?.section === 'project_summary' && <span className="pjm-saving">Saving…</span>}
+          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-general', 'project_summary', summary)}
+            style={{ background: sectionCompletion['pjm-sec-general'] ? '#16a34a' : undefined }}>
+            {sectionCompletion['pjm-sec-general'] ? '✓ Completed' : 'Mark Complete'}
+          </button>
         </div>
       </Section>
 
@@ -1148,7 +1328,7 @@ const PostJobMeetingPage: React.FC = () => {
       </div>
 
       {/* Risk Outcomes */}
-      <Section title="Risk Outcomes" sub="How identified risks and opportunities played out" defaultOpen>
+      <Section title="Risk Outcomes" sub="How identified risks and opportunities played out" defaultOpen id="pjm-sec-risk">
         <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
           <thead>
             <tr>
@@ -1187,12 +1367,15 @@ const PostJobMeetingPage: React.FC = () => {
 
         <div className="pjm-section-actions">
           {updateSection.isPending && updateSection.variables?.section === 'risks_outcomes' && <span className="pjm-saving">Saving…</span>}
-          <button className="pjm-btn-save" onClick={() => save('risks_outcomes', risksOut)} disabled={updateSection.isPending}>Save</button>
+          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-risk', 'risks_outcomes', risksOut)}
+            style={{ background: sectionCompletion['pjm-sec-risk'] ? '#16a34a' : undefined }}>
+            {sectionCompletion['pjm-sec-risk'] ? '✓ Completed' : 'Mark Complete'}
+          </button>
         </div>
       </Section>
 
       {/* Lessons Learned */}
-      <Section title="Lessons Learned" sub="What went well, what to improve, and recommendations for future projects" defaultOpen>
+      <Section title="Lessons Learned" sub="What went well, what to improve, and recommendations for future projects" defaultOpen id="pjm-sec-lessons">
         {/* What Went Well */}
         <div style={{ marginBottom: '1.25rem' }}>
           <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#065f46', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
@@ -1241,7 +1424,10 @@ const PostJobMeetingPage: React.FC = () => {
 
         <div className="pjm-section-actions">
           {updateSection.isPending && updateSection.variables?.section === 'lessons_learned' && <span className="pjm-saving">Saving…</span>}
-          <button className="pjm-btn-save" onClick={() => save('lessons_learned', lessons)} disabled={updateSection.isPending}>Save</button>
+          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-lessons', 'lessons_learned', lessons)}
+            style={{ background: sectionCompletion['pjm-sec-lessons'] ? '#16a34a' : undefined }}>
+            {sectionCompletion['pjm-sec-lessons'] ? '✓ Completed' : 'Mark Complete'}
+          </button>
         </div>
       </Section>
     </div>
@@ -1259,5 +1445,17 @@ const groupLabelStyle: React.CSSProperties = {
   textTransform: 'uppercase', letterSpacing: '0.05em',
   marginBottom: '0.375rem', marginTop: '0.25rem',
 };
+
+const CS_SERVICES = [
+  'HVAC','Plumbing','Industrial Piping','Process Piping','Industrial Sheet Metal',
+  'Industrial Ventilation','Custom Equipment Design','Engineering',
+  'Building Automation Systems','Air Purification','BIM','Medical Gas','Dust Collection',
+];
+const CS_CONSTRUCTION_TYPES = ['New Construction','Renovation','Retrofit','Addition','Service'];
+const toggleArr = (arr: string[] | undefined, val: string): string[] => {
+  const a = arr || [];
+  return a.includes(val) ? a.filter(x => x !== val) : [...a, val];
+};
+const checkStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.825rem', cursor: 'pointer', padding: '2px 0' };
 
 export default PostJobMeetingPage;

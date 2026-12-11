@@ -10,6 +10,7 @@ const SECTIONS = [
   'risks_outcomes',
   'lessons_learned',
   'case_study',
+  'section_completion',
 ];
 
 const PostJobMeeting = {
