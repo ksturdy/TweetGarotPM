@@ -327,7 +327,7 @@ const OpportunityModal: React.FC<OpportunityModalProps> = ({
 
   // Validate required fields, returns true if valid
   const validateForm = (): boolean => {
-    if (!formData.owner) { toast.error('Company is required'); return false; }
+    if (!formData.owner) { toast.error('Owner is required'); return false; }
     if (!formData.estimated_value) { toast.error('Estimated Value is required'); return false; }
     if (!formData.priority) { toast.error('Priority is required'); return false; }
     if (!formData.stage_id) { toast.error('Stage is required'); return false; }
@@ -593,7 +593,7 @@ const OpportunityModal: React.FC<OpportunityModalProps> = ({
                   {/* Row 3: Company + GC side by side */}
                   <div className="form-row">
                     <div className="form-group required">
-                      <label htmlFor="owner">Company *</label>
+                      <label htmlFor="owner">Owner <span style={{ fontWeight: 400, color: '#6b7280' }}>(who is funding the project)</span> *</label>
                       <CompanyPicker
                         companies={uniqueCompanies.map((c: Customer) => ({
                           id: c.id,

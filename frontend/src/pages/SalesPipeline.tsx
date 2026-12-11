@@ -832,6 +832,13 @@ const SalesPipeline: React.FC = () => {
     return `$${(value / 1000).toFixed(0)}K`;
   };
 
+  const fmtDate = (d: string | undefined): string | null => {
+    if (!d) return null;
+    const [year, month] = d.split('-');
+    return new Date(Number(year), Number(month) - 1, 1)
+      .toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  };
+
   const getStageColor = (stage: string) => {
     const colors: { [key: string]: string } = {
       lead: '#8b5cf6',
@@ -885,10 +892,13 @@ const SalesPipeline: React.FC = () => {
         aValue = a.facilityLocationName.toLowerCase();
         bValue = b.facilityLocationName.toLowerCase();
         break;
-      case 'company':
-        aValue = a.company.toLowerCase();
-        bValue = b.company.toLowerCase();
+      case 'dates': {
+        const aApiOpp = apiOpportunities.find(o => o.id === a.id);
+        const bApiOpp = apiOpportunities.find(o => o.id === b.id);
+        aValue = aApiOpp?.user_adjusted_start_date || aApiOpp?.estimated_start_date || '';
+        bValue = bApiOpp?.user_adjusted_start_date || bApiOpp?.estimated_start_date || '';
         break;
+      }
       case 'gc': {
         const aApiOpp = apiOpportunities.find(o => o.id === a.id);
         const bApiOpp = apiOpportunities.find(o => o.id === b.id);
@@ -943,7 +953,7 @@ const SalesPipeline: React.FC = () => {
   const DEFAULT_COLUMN_WIDTHS: Record<string, number> = {
     activity: 80,
     name: 300,
-    company: 200,
+    dates: 150,
     gc: 180,
     location: 130,
     locationGroup: 90,
@@ -1086,7 +1096,7 @@ const SalesPipeline: React.FC = () => {
       columns: [
         { header: 'Activity', key: 'activity', width: 1 },
         { header: 'Opportunity', key: 'name', width: 2.5 },
-        { header: 'Company', key: 'company', width: 1.5 },
+        { header: 'Start / Finish', key: 'dates', width: 1.5 },
         { header: 'GC', key: 'gc', width: 1.5 },
         { header: 'Location', key: 'location', width: 0.8 },
         { header: 'Value', key: 'value', align: 'right', width: 1 },
@@ -1096,11 +1106,13 @@ const SalesPipeline: React.FC = () => {
       rows: sortedOpportunities.map(opp => {
         const apiOpp = apiOpportunities.find(a => a.id === opp.id);
         const locationGroup = LOCATION_GROUPS.find(g => g.value === apiOpp?.location_group);
+        const startStr = fmtDate(apiOpp?.user_adjusted_start_date || apiOpp?.estimated_start_date);
+        const endStr = fmtDate(apiOpp?.estimated_end_date);
 
         return {
           activity: new Date(opp.lastActivityAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-          name: opp.name,
-          company: opp.company || '-',
+          name: opp.company ? `${opp.name} (${opp.company})` : opp.name,
+          dates: startStr ? (endStr ? `${startStr} → ${endStr}` : `${startStr} →`) : '-',
           gc: apiOpp?.general_contractor || '-',
           location: locationGroup?.label || '-',
           value: fmtCurrency(opp.value),
@@ -1617,9 +1629,9 @@ const SalesPipeline: React.FC = () => {
                   Opportunity <span className="sales-sort-icon">{sortColumn === 'name' ? (sortDirection === 'asc' ? '↑' : '↓') : '↕'}</span>
                   <div className="col-resize-handle" onMouseDown={(e) => handleResizeStart('name', e)} />
                 </th>
-                <th className="sales-sortable" onClick={() => handleSort('company')}>
-                  Company <span className="sales-sort-icon">{sortColumn === 'company' ? (sortDirection === 'asc' ? '↑' : '↓') : '↕'}</span>
-                  <div className="col-resize-handle" onMouseDown={(e) => handleResizeStart('company', e)} />
+                <th className="sales-sortable" onClick={() => handleSort('dates')}>
+                  Start / Finish <span className="sales-sort-icon">{sortColumn === 'dates' ? (sortDirection === 'asc' ? '↑' : '↓') : '↕'}</span>
+                  <div className="col-resize-handle" onMouseDown={(e) => handleResizeStart('dates', e)} />
                 </th>
                 <th className="sales-sortable" onClick={() => handleSort('gc')}>
                   General Contractor <span className="sales-sort-icon">{sortColumn === 'gc' ? (sortDirection === 'asc' ? '↑' : '↓') : '↕'}</span>
@@ -1677,10 +1689,18 @@ const SalesPipeline: React.FC = () => {
                         </div>
                         <div className="sales-project-info">
                           <h4>{opp.name}</h4>
+                          {opp.company && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '1px' }}>{opp.company}</div>}
                         </div>
                       </div>
                     </td>
-                    <td>{opp.company || '-'}</td>
+                    <td style={{ fontSize: '12px', color: '#374151', whiteSpace: 'nowrap' }}>
+                      {(() => {
+                        const start = fmtDate(apiOpp?.user_adjusted_start_date || apiOpp?.estimated_start_date);
+                        const end = fmtDate(apiOpp?.estimated_end_date);
+                        if (!start && !end) return <span style={{ color: '#9ca3af' }}>—</span>;
+                        return <>{start || '?'}{end ? <> <span style={{ color: '#9ca3af' }}>→</span> {end}</> : <span style={{ color: '#9ca3af' }}> →</span>}</>;
+                      })()}
+                    </td>
                     <td style={{ fontSize: '12px', color: '#64748b' }}>{apiOpp?.general_contractor || '-'}</td>
                     <td style={{ fontSize: '12px', color: '#64748b' }}>{apiOpp?.location || '-'}</td>
                     <td onClick={(e) => e.stopPropagation()}>
