@@ -18,6 +18,7 @@ interface CustomerContact {
   notes: string;
   customer_facility: string | null;
   customer_owner: string | null;
+  customer_name?: string | null;
   city: string;
   state: string;
   created_at: string;
@@ -155,7 +156,7 @@ const AccountManagementContacts: React.FC = () => {
 
   const handleEdit = (contact: CustomerContact) => {
     setEditingContact(contact);
-    setSelectedCompany(contact.customer_owner || null);
+    setSelectedCompany(contact.customer_name || contact.customer_owner || null);
     setCompanySearch('');
     setFacilitySearch('');
     setShowCompanyDropdown(false);
@@ -212,7 +213,7 @@ const AccountManagementContacts: React.FC = () => {
       contact.last_name?.toLowerCase().includes(searchLower) ||
       contact.email?.toLowerCase().includes(searchLower) ||
       contact.customer_facility?.toLowerCase().includes(searchLower) ||
-      ((contact as any).name || contact.customer_owner)?.toLowerCase().includes(searchLower) ||
+      contact.customer_name?.toLowerCase().includes(searchLower) ||
       contact.title?.toLowerCase().includes(searchLower)
     );
   });
@@ -276,7 +277,7 @@ const AccountManagementContacts: React.FC = () => {
                       e.preventDefault();
                       const companyName = (customer as any).name || customer.customer_owner;
                       setSelectedCompany(companyName);
-                      setContact({ ...contact, customer_owner: companyName, customer_id: null, customer_facility: null });
+                      setContact({ ...contact, customer_owner: companyName, customer_id: customer.id, customer_facility: null });
                       setCompanySearch('');
                       setFacilitySearch('');
                       setShowCompanyDropdown(false);
@@ -519,7 +520,7 @@ const AccountManagementContacts: React.FC = () => {
             <div className="sales-subtitle">Manage all customer contacts</div>
           </div>
         </div>
-        <div className="sales-page-actions">
+        <div className="sales-header-actions">
           <button
             className="sales-btn sales-btn-primary"
             onClick={() => {
@@ -570,95 +571,97 @@ const AccountManagementContacts: React.FC = () => {
           </div>
         </div>
 
-        {filteredContacts.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '3rem' }}>
-            <div style={{ fontSize: '3rem', marginBottom: '1rem', opacity: 0.5 }}>📇</div>
-            <div style={{ color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
-              {searchTerm ? 'No contacts match your search' : 'No contacts yet'}
+        <div className="sales-table-scroll-wrapper">
+          {filteredContacts.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '3rem' }}>
+              <div style={{ fontSize: '3rem', marginBottom: '1rem', opacity: 0.5 }}>📇</div>
+              <div style={{ color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
+                {searchTerm ? 'No contacts match your search' : 'No contacts yet'}
+              </div>
+              <p style={{ color: 'var(--text-muted)', margin: 0 }}>
+                {searchTerm ? 'Try a different search term' : 'Click "Add Contact" to create your first contact'}
+              </p>
             </div>
-            <p style={{ color: 'var(--text-muted)', margin: 0 }}>
-              {searchTerm ? 'Try a different search term' : 'Click "Add Contact" to create your first contact'}
-            </p>
-          </div>
-        ) : (
-          <table className="sales-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Title</th>
-                <th>Company</th>
-                <th>Facility/Location</th>
-                <th>Email</th>
-                <th>Phone</th>
-                <th>Primary</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredContacts.map((contact: CustomerContact) => (
-                <tr key={contact.id}>
-                  <td>
-                    <div className="sales-project-cell">
-                      <div className="sales-project-icon" style={{ background: 'var(--gradient-1)' }}>
-                        {contact.first_name?.[0]}{contact.last_name?.[0]}
-                      </div>
-                      <div className="sales-project-info">
-                        <h4>{contact.first_name} {contact.last_name}</h4>
-                      </div>
-                    </div>
-                  </td>
-                  <td>{contact.title || '-'}</td>
-                  <td>
-                    {((contact as any).name || contact.customer_owner) ? (
-                      <span style={{ fontWeight: 500 }}>{(contact as any).name || contact.customer_owner}</span>
-                    ) : (
-                      <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>-</span>
-                    )}
-                  </td>
-                  <td>
-                    {contact.customer_id && contact.customer_facility ? (
-                      <>
-                        <Link
-                          to={`/customers/${contact.customer_id}`}
-                          style={{ color: 'var(--accent-blue)', textDecoration: 'none', fontWeight: '500' }}
-                        >
-                          {contact.customer_facility}
-                        </Link>
-                        {contact.city && contact.state && (
-                          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                            {contact.city}, {contact.state}
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>-</span>
-                    )}
-                  </td>
-                  <td>{contact.email || '-'}</td>
-                  <td>{contact.phone || contact.mobile || '-'}</td>
-                  <td>
-                    {contact.is_primary && (
-                      <span className="sales-stage-badge awarded">
-                        <span className="sales-stage-dot"></span>
-                        Primary
-                      </span>
-                    )}
-                  </td>
-                  <td>
-                    <div className="sales-actions-cell">
-                      <button className="sales-action-btn" onClick={() => handleEdit(contact)} title="Edit">
-                        ✏️
-                      </button>
-                      <button className="sales-action-btn" onClick={() => handleDelete(contact)} title="Delete">
-                        🗑️
-                      </button>
-                    </div>
-                  </td>
+          ) : (
+            <table className="sales-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Title</th>
+                  <th>Company</th>
+                  <th>Facility/Location</th>
+                  <th>Email</th>
+                  <th>Phone</th>
+                  <th>Primary</th>
+                  <th>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+              </thead>
+              <tbody>
+                {filteredContacts.map((contact: CustomerContact) => (
+                  <tr key={contact.id}>
+                    <td>
+                      <div className="sales-project-cell">
+                        <div className="sales-project-icon" style={{ background: 'var(--gradient-1)' }}>
+                          {contact.first_name?.[0]}{contact.last_name?.[0]}
+                        </div>
+                        <div className="sales-project-info">
+                          <h4>{contact.first_name} {contact.last_name}</h4>
+                        </div>
+                      </div>
+                    </td>
+                    <td>{contact.title || '-'}</td>
+                    <td>
+                      {contact.customer_name ? (
+                        <span style={{ fontWeight: 500 }}>{contact.customer_name}</span>
+                      ) : (
+                        <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>-</span>
+                      )}
+                    </td>
+                    <td>
+                      {contact.customer_id && contact.customer_facility ? (
+                        <>
+                          <Link
+                            to={`/customers/${contact.customer_id}`}
+                            style={{ color: 'var(--accent-blue)', textDecoration: 'none', fontWeight: '500' }}
+                          >
+                            {contact.customer_facility}
+                          </Link>
+                          {contact.city && contact.state && (
+                            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                              {contact.city}, {contact.state}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>-</span>
+                      )}
+                    </td>
+                    <td>{contact.email || '-'}</td>
+                    <td>{contact.phone || contact.mobile || '-'}</td>
+                    <td>
+                      {contact.is_primary && (
+                        <span className="sales-stage-badge awarded">
+                          <span className="sales-stage-dot"></span>
+                          Primary
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="sales-actions-cell">
+                        <button className="sales-action-btn" onClick={() => handleEdit(contact)} title="Edit">
+                          ✏️
+                        </button>
+                        <button className="sales-action-btn" onClick={() => handleDelete(contact)} title="Delete">
+                          🗑️
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       </div>
 
       {/* Add Contact Modal */}
