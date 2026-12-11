@@ -83,18 +83,20 @@ interface SectionProps {
   children: React.ReactNode;
   defaultOpen?: boolean;
   id?: string;
+  num?: number;
 }
 
-const Section: React.FC<SectionProps> = ({ title, sub, children, defaultOpen = false, id }) => {
+const Section: React.FC<SectionProps> = ({ title, sub, children, defaultOpen = false, id, num }) => {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div id={id} className={`pjm-section${open ? ' expanded' : ''}`}>
       <div className="pjm-section-header" onClick={() => setOpen(o => !o)}>
-        <ChevronIcon open={open} />
+        {num != null && <span className="pjm-section-num">{num}</span>}
         <div className="pjm-section-title">
           <h3>{title}</h3>
           {sub && <div className="pjm-section-sub">{sub}</div>}
         </div>
+        <ChevronIcon open={open} />
       </div>
       {open && <div className="pjm-section-body">{children}</div>}
     </div>
@@ -536,15 +538,8 @@ const PostJobMeetingPage: React.FC = () => {
         );
       })()}
 
-      {/* ══════════════════════════════════════════════════════════
-          TAB 1 — POST-PROJECT INFORMATION
-          ══════════════════════════════════════════════════════════ */}
-      <div className="pjm-tab-label">
-        <span>1</span> Post-Project Information
-      </div>
-
       {/* Project Overview */}
-      <Section title="Project Overview" sub="Dates, contract value, and meeting summary" defaultOpen id="pjm-sec-overview">
+      <Section title="Project Overview" sub="Dates, contract value, and meeting summary" defaultOpen id="pjm-sec-overview" num={1}>
         {/* Auto-pulled facts */}
         <div className="pjm-auto-block">
           <div className="pjm-auto-block-title">
@@ -761,7 +756,7 @@ const PostJobMeetingPage: React.FC = () => {
       </Section>
 
       {/* Team Performance */}
-      <Section title="Team Performance" sub="Project team roster and performance ratings" defaultOpen id="pjm-sec-team">
+      <Section title="Team Performance" sub="Project team roster and performance ratings" defaultOpen id="pjm-sec-team" num={2}>
         {(() => {
           const members = teamPerf.members || [];
 
@@ -929,7 +924,7 @@ const PostJobMeetingPage: React.FC = () => {
       </Section>
 
       {/* Project Contacts */}
-      <Section title="Project Contacts" sub="GC, Owner, Architect, and other key contacts" defaultOpen id="pjm-sec-contacts">
+      <Section title="Project Contacts" sub="GC, Owner, Architect, and other key contacts" defaultOpen id="pjm-sec-contacts" num={3}>
         {contacts.length > 0 && (() => {
           const getReview = (c: typeof contacts[0]): ContactReview => {
             const key = `${c.company}|${c.first_name}|${c.last_name}`;
@@ -1007,15 +1002,8 @@ const PostJobMeetingPage: React.FC = () => {
         </div>
       </Section>
 
-      {/* ══════════════════════════════════════════════════════════
-          TAB 2 — POST-FINANCIAL
-          ══════════════════════════════════════════════════════════ */}
-      <div className="pjm-tab-label">
-        <span>2</span> Post-Financial
-      </div>
-
       {/* Financial Summary */}
-      <Section title="Financial Summary" sub="Contract value, earned revenue, and cost breakdown" defaultOpen id="pjm-sec-financials">
+      <Section title="Financial Summary" sub="Contract value, earned revenue, and cost breakdown" defaultOpen id="pjm-sec-financials" num={4}>
         {/* Gain/Fade banner */}
         {gainFadePct != null && (
           <div className={`pjm-gain-banner ${gainBannerClass}`}>
@@ -1284,7 +1272,7 @@ const PostJobMeetingPage: React.FC = () => {
       </Section>
 
       {/* Gain / Fade Detail */}
-      <Section title="Gain / Fade Detail" sub="Category-level gain and fade breakdown" defaultOpen id="pjm-sec-gain-fade">
+      <Section title="Gain / Fade Detail" sub="Category-level gain and fade breakdown" defaultOpen id="pjm-sec-gain-fade" num={5}>
         {gainFadePct != null && (
           <div className={`pjm-gain-banner ${gainBannerClass}`} style={{ marginBottom: '1rem' }}>
             <div className="pjm-gain-item">
@@ -1374,7 +1362,7 @@ const PostJobMeetingPage: React.FC = () => {
         { key: 'estimating',            label: 'Estimating',               id: 'pjm-sec-estimating' },
         { key: 'warranty_service',      label: 'Warranty and Service',     id: 'pjm-sec-warranty' },
         { key: 'cost_contract_review',  label: 'Cost and Contract Review', id: 'pjm-sec-cost-contract' },
-      ] as { key: keyof Pick<typeof summary, 'uncontrollable_issues' | 'safety_discussion' | 'schedule_procurement' | 'logistics' | 'virtual_construction' | 'tool_crib' | 'estimating' | 'warranty_service' | 'cost_contract_review'>; label: string; id: string }[]).map(({ key, label, id }) => {
+      ] as { key: keyof Pick<typeof summary, 'uncontrollable_issues' | 'safety_discussion' | 'schedule_procurement' | 'logistics' | 'virtual_construction' | 'tool_crib' | 'estimating' | 'warranty_service' | 'cost_contract_review'>; label: string; id: string }[]).map(({ key, label, id }, sIdx) => {
         const items = (summary[key] as PostMeetingNoteItem[] | undefined) || [];
         const addItem = () => setSummary(s => ({ ...s, [key]: [...((s[key] as PostMeetingNoteItem[]) || []), { id: uid(), item: '', explanation: '' }] }));
         const updateItem = (i: number, field: 'item' | 'explanation', val: string) =>
@@ -1382,7 +1370,7 @@ const PostJobMeetingPage: React.FC = () => {
         const removeItem = (i: number) =>
           setSummary(s => ({ ...s, [key]: ((s[key] as PostMeetingNoteItem[]) || []).filter((_, j) => j !== i) }));
         return (
-          <Section key={key} title={label} defaultOpen id={id}>
+          <Section key={key} title={label} defaultOpen id={id} num={6 + sIdx}>
             <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
               <thead>
                 <tr>
@@ -1425,7 +1413,7 @@ const PostJobMeetingPage: React.FC = () => {
       })}
 
       {/* General Comments — free-text */}
-      <Section title="General Comments" defaultOpen id="pjm-sec-general">
+      <Section title="General Comments" defaultOpen id="pjm-sec-general" num={15}>
         <textarea className="pjm-textarea" rows={5} value={summary.meeting_notes || ''} onChange={e => setSummary(s => ({ ...s, meeting_notes: e.target.value }))} />
         <div className="pjm-section-actions">
           {updateSection.isPending && updateSection.variables?.section === 'project_summary' && <span className="pjm-saving">Saving…</span>}
@@ -1436,15 +1424,8 @@ const PostJobMeetingPage: React.FC = () => {
         </div>
       </Section>
 
-      {/* ══════════════════════════════════════════════════════════
-          TAB 3 — LESSONS LEARNED
-          ══════════════════════════════════════════════════════════ */}
-      <div className="pjm-tab-label">
-        <span>3</span> Lessons Learned
-      </div>
-
       {/* Risk Outcomes */}
-      <Section title="Risk Outcomes" sub="How identified risks and opportunities played out" defaultOpen id="pjm-sec-risk">
+      <Section title="Risk Outcomes" sub="How identified risks and opportunities played out" defaultOpen id="pjm-sec-risk" num={16}>
         <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
           <thead>
             <tr>
@@ -1491,7 +1472,7 @@ const PostJobMeetingPage: React.FC = () => {
       </Section>
 
       {/* Lessons Learned */}
-      <Section title="Lessons Learned" sub="What went well, what to improve, and recommendations for future projects" defaultOpen id="pjm-sec-lessons">
+      <Section title="Lessons Learned" sub="What went well, what to improve, and recommendations for future projects" defaultOpen id="pjm-sec-lessons" num={17}>
         {/* What Went Well */}
         <div style={{ marginBottom: '1.25rem' }}>
           <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#065f46', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
