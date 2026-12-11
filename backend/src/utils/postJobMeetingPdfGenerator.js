@@ -252,7 +252,8 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
   .page-header .title { font-size: 18px; font-weight: 700; }
   .page-header .subtitle { font-size: 11px; opacity: 0.85; margin-top: 2px; }
   .section { margin-bottom: 16px; break-inside: avoid; }
-  .section-header { background: #1e3a5f; color: white; padding: 6px 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-radius: 4px 4px 0 0; }
+  .section-header { background: #1e3a5f; color: white; padding: 6px 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-radius: 4px 4px 0 0; display: flex; align-items: center; gap: 8px; }
+  .sec-num { width: 20px; height: 20px; border-radius: 50%; background: rgba(255,255,255,0.22); display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; flex-shrink: 0; }
   .section-body { border: 1px solid #e5e7eb; border-top: none; padding: 10px 12px; border-radius: 0 0 4px 4px; }
   table { width: 100%; border-collapse: collapse; }
   th { background: #f3f4f6; font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 5px 8px; text-align: left; color: #374151; border-bottom: 1px solid #d1d5db; }
@@ -354,26 +355,65 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
 
 </div><!-- end cover page -->
 
-<!-- Team Performance -->
+<!-- ── 2: Financial Summary ─────────────────────────────────── -->
+${gfPct != null ? `
+<div class="gain-banner" style="background:${gfBg};border:1px solid ${gfColor}40;margin-bottom:12px">
+  <div style="color:${gfColor}"><div class="label">Margin Gain / Fade</div><div class="value">${fmtPct(gfPct)}</div></div>
+  <div style="color:${gfColor};border-left:1px solid ${gfColor}40;padding-left:10px"><div class="label">Original Margin</div><div class="value">${contract?.original_estimated_margin_pct != null ? (parseFloat(contract.original_estimated_margin_pct)*100).toFixed(1)+'%' : '—'}</div></div>
+  <div style="color:${gfColor};border-left:1px solid ${gfColor}40;padding-left:10px"><div class="label">Final GP%</div><div class="value">${contract?.gross_profit_percent != null ? (parseFloat(contract.gross_profit_percent)*100).toFixed(1)+'%' : '—'}</div></div>
+</div>` : ''}
 <div class="section">
-  <div class="section-header">Team Performance</div>
+  <div class="section-header"><span class="sec-num">2</span> Financial Summary</div>
   <div class="section-body">
-    ${buildTeamHtml(teamPerf, team)}
+    ${costRows ? `
+    <table style="margin-bottom:${financials.billing_notes || financials.change_order_notes ? '8px' : '0'}">
+      <thead><tr><th>Cost Type</th><th style="text-align:right">Estimated</th><th style="text-align:right">JTD Actual</th><th style="text-align:right">Variance</th></tr></thead>
+      <tbody>
+        ${costRows}
+        <tr class="totals-row"><td>TOTAL</td><td style="text-align:right">${fmt$(totalEst)}</td><td style="text-align:right">${fmt$(totalJtd)}</td><td style="text-align:right;color:${costVariance>=0?'#065f46':'#991b1b'}">${fmt$(costVariance)}</td></tr>
+      </tbody>
+    </table>` : `<div style="color:#9ca3af;font-size:9px;font-style:italic;margin-bottom:8px">No Vista cost data linked.</div>`}
+    ${financials.billing_notes ? `<div class="notes-block"><strong>Billing Notes:</strong> ${esc(financials.billing_notes)}</div>` : ''}
+    ${financials.change_order_notes ? `<div class="notes-block"><strong>Change Orders:</strong> ${esc(financials.change_order_notes)}</div>` : ''}
   </div>
 </div>
 
-<!-- Project Contacts -->
+<!-- ── 3: Gain / Fade Detail ──────────────────────────────── -->
 <div class="section">
-  <div class="section-header">Project Contacts</div>
+  <div class="section-header"><span class="sec-num">3</span> Gain / Fade Detail</div>
+  <div class="section-body">
+    ${gfAutoRows ? `
+    <div style="font-size:9px;color:#6b7280;margin-bottom:4px">Auto-pulled from Projections &amp; Forecasting</div>
+    <table style="margin-bottom:${gfItems?'8px':'0'}">
+      <thead><tr><th>Cost Type</th><th>Category</th><th style="text-align:right">Amount</th><th>Description</th><th style="text-align:center">Recognized</th></tr></thead>
+      <tbody>${gfAutoRows}</tbody>
+    </table>` : ''}
+    ${gfItems ? `
+    ${gfAutoRows ? `<div style="font-size:9px;color:#6b7280;margin:0 0 4px">Additional Line Items</div>` : ''}
+    <table><thead><tr><th>Category</th><th style="text-align:right">Amount</th><th>Explanation</th></tr></thead><tbody>${gfItems}</tbody></table>` : ''}
+    ${!gfAutoRows && !gfItems && !gainFade.overall_narrative ? `<div style="color:#9ca3af;font-size:9px;font-style:italic">No gain/fade items recorded.</div>` : ''}
+    ${gainFade.overall_narrative ? `<div class="notes-block">${esc(gainFade.overall_narrative)}</div>` : ''}
+  </div>
+</div>
+
+<!-- ── 4: Team Performance ────────────────────────────────── -->
+<div class="section">
+  <div class="section-header"><span class="sec-num">4</span> Team Performance</div>
+  <div class="section-body">${buildTeamHtml(teamPerf, team)}</div>
+</div>
+
+<!-- ── 5: Project Contacts ───────────────────────────────── -->
+<div class="section">
+  <div class="section-header"><span class="sec-num">5</span> Project Contacts</div>
   <div class="section-body">
     ${contactRows ? `
-    <table style="margin-bottom:${additionalContactRows || contactSum.notes ? '8px' : '0'}">
+    <table style="margin-bottom:${additionalContactRows||contactSum.notes?'8px':'0'}">
       <thead><tr><th>Role</th><th>Company</th><th>Contact</th><th>Phone</th><th style="width:80px">Rating</th><th>Notes</th></tr></thead>
       <tbody>${contactRows}</tbody>
     </table>` : ''}
     ${additionalContactRows ? `
     <div class="group-label" style="margin-top:6px">Additional Contacts</div>
-    <table style="margin-bottom:${contactSum.notes ? '8px' : '0'}">
+    <table style="margin-bottom:${contactSum.notes?'8px':'0'}">
       <thead><tr><th>Role</th><th>Name</th><th>Phone</th><th>Email</th></tr></thead>
       <tbody>${additionalContactRows}</tbody>
     </table>` : ''}
@@ -382,99 +422,44 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
   </div>
 </div>
 
-<!-- ═══════ SECTION 2: POST-FINANCIAL ═══════ -->
-<div class="section-divider"><div class="num">2</div><div class="divider-label">Post-Financial</div></div>
+<!-- ── 6-14: Meeting Notes Sections ─────────────────────── -->
+${[
+  [6,  'Uncontrollable Issues',   summary.uncontrollable_issues],
+  [7,  'Safety',                  summary.safety_discussion],
+  [8,  'Schedule / Procurement',  summary.schedule_procurement],
+  [9,  'Logistics',               summary.logistics],
+  [10, 'Virtual Construction',    summary.virtual_construction],
+  [11, 'Tool Crib',               summary.tool_crib],
+  [12, 'Estimating',              summary.estimating],
+  [13, 'Warranty and Service',    summary.warranty_service],
+  [14, 'Cost and Contract Review',summary.cost_contract_review],
+].filter(([,, items]) => Array.isArray(items) && items.length > 0)
+ .map(([num, label, items]) => `
+<div class="section">
+  <div class="section-header"><span class="sec-num">${num}</span> ${label}</div>
+  <div class="section-body">
+    <table>
+      <thead><tr><th style="width:35%">Item</th><th>Explanation</th></tr></thead>
+      <tbody>${items.map(it => `<tr><td style="font-weight:600">${esc(it.item)}</td><td style="line-height:1.5">${esc(it.explanation)}</td></tr>`).join('')}</tbody>
+    </table>
+  </div>
+</div>`).join('')}
 
-<!-- Gain/Fade Banner -->
-${gfPct != null ? `
-<div class="gain-banner" style="background:${gfBg};border:1px solid ${gfColor}40;margin-bottom:12px">
-  <div style="color:${gfColor}">
-    <div class="label">Margin Gain / Fade</div>
-    <div class="value">${fmtPct(gfPct)}</div>
-  </div>
-  <div style="color:${gfColor};border-left:1px solid ${gfColor}40;padding-left:10px">
-    <div class="label">Original Margin</div>
-    <div class="value">${contract?.original_estimated_margin_pct != null ? (parseFloat(contract.original_estimated_margin_pct) * 100).toFixed(1) + '%' : '—'}</div>
-  </div>
-  <div style="color:${gfColor};border-left:1px solid ${gfColor}40;padding-left:10px">
-    <div class="label">Final GP%</div>
-    <div class="value">${contract?.gross_profit_percent != null ? (parseFloat(contract.gross_profit_percent) * 100).toFixed(1) + '%' : '—'}</div>
+<!-- ── 15: General Comments ──────────────────────────────── -->
+${summary.meeting_notes ? `
+<div class="section">
+  <div class="section-header"><span class="sec-num">15</span> General Comments</div>
+  <div class="section-body">
+    <div class="notes-block" style="border-left-color:#1e3a5f">${esc(summary.meeting_notes)}</div>
   </div>
 </div>` : ''}
 
-<!-- Cost Breakdown -->
+<!-- ── 16: Risk Outcomes ─────────────────────────────────── -->
 <div class="section">
-  <div class="section-header">Financial Summary</div>
-  <div class="section-body">
-    ${costRows ? `
-    <table style="margin-bottom:${financials.billing_notes || financials.change_order_notes ? '8px' : '0'}">
-      <thead><tr><th>Cost Type</th><th style="text-align:right">Estimated</th><th style="text-align:right">JTD Actual</th><th style="text-align:right">Variance</th></tr></thead>
-      <tbody>
-        ${costRows}
-        <tr class="totals-row">
-          <td>TOTAL</td>
-          <td style="text-align:right">${fmt$(totalEst)}</td>
-          <td style="text-align:right">${fmt$(totalJtd)}</td>
-          <td style="text-align:right;color:${costVariance >= 0 ? '#065f46' : '#991b1b'}">${fmt$(costVariance)}</td>
-        </tr>
-      </tbody>
-    </table>` : `<div style="color:#9ca3af;font-size:9px;font-style:italic;margin-bottom:8px">No Vista cost data linked.</div>`}
-    ${financials.billing_notes ? `<div class="notes-block"><strong>Billing Notes:</strong> ${esc(financials.billing_notes)}</div>` : ''}
-    ${financials.change_order_notes ? `<div class="notes-block"><strong>Change Orders:</strong> ${esc(financials.change_order_notes)}</div>` : ''}
-  </div>
-</div>
-
-<!-- Gain/Fade Detail -->
-<div class="section">
-  <div class="section-header">Gain / Fade Detail</div>
-  <div class="section-body">
-    ${gfAutoRows ? `
-    <div style="font-size:9px;color:#6b7280;margin-bottom:4px">Auto-pulled from Projections &amp; Forecasting</div>
-    <table style="margin-bottom:${gfItems ? '8px' : '0'}">
-      <thead><tr><th>Cost Type</th><th>Category</th><th style="text-align:right">Amount</th><th>Description</th><th style="text-align:center">Recognized</th></tr></thead>
-      <tbody>${gfAutoRows}</tbody>
-    </table>` : ''}
-    ${gfItems ? `
-    ${gfAutoRows ? `<div style="font-size:9px;color:#6b7280;margin:0 0 4px">Additional Line Items</div>` : ''}
-    <table>
-      <thead><tr><th>Category</th><th style="text-align:right">Amount</th><th>Explanation</th></tr></thead>
-      <tbody>${gfItems}</tbody>
-    </table>` : ''}
-    ${!gfAutoRows && !gfItems && !gainFade.overall_narrative ? `<div style="color:#9ca3af;font-size:9px;font-style:italic">No gain/fade items recorded.</div>` : ''}
-    ${gainFade.overall_narrative ? `<div class="notes-block">${esc(gainFade.overall_narrative)}</div>` : ''}
-  </div>
-</div>
-
-<!-- Cost Review -->
-<div class="section">
-  <div class="section-header">Cost Review — Notable Items</div>
-  <div class="section-body">
-    ${(costReview.items || []).length > 0 ? `
-    <table>
-      <thead><tr><th>Category</th><th>Description</th><th style="text-align:right">Estimated</th><th style="text-align:right">Final</th><th>Notes</th></tr></thead>
-      <tbody>
-        ${(costReview.items || []).map(i => `
-          <tr>
-            <td>${esc(i.category)}</td>
-            <td>${esc(i.description)}</td>
-            <td style="text-align:right">${fmt$(i.est_cost)}</td>
-            <td style="text-align:right">${fmt$(i.final_cost)}</td>
-            <td>${esc(i.notes || '')}</td>
-          </tr>`).join('')}
-      </tbody>
-    </table>` : `<div style="color:#9ca3af;font-size:9px;font-style:italic">No notable cost items recorded.</div>`}
-  </div>
-</div>
-
-<!-- ═══════ SECTION 3: LESSONS LEARNED ═══════ -->
-<div class="section-divider"><div class="num">3</div><div class="divider-label">Lessons Learned</div></div>
-
-<!-- Risk Outcomes -->
-<div class="section">
-  <div class="section-header">Risk Outcomes</div>
+  <div class="section-header"><span class="sec-num">16</span> Risk Outcomes</div>
   <div class="section-body">
     ${riskRows ? `
-    <table style="margin-bottom:${risksOut.additional_notes ? '8px' : '0'}">
+    <table style="margin-bottom:${risksOut.additional_notes?'8px':'0'}">
       <thead><tr><th>Risk Item</th><th>Original Level</th><th>Actual Outcome</th><th>Notes</th></tr></thead>
       <tbody>${riskRows}</tbody>
     </table>` : `<div style="color:#9ca3af;font-size:9px;font-style:italic">No risk outcomes recorded.</div>`}
@@ -482,13 +467,13 @@ ${gfPct != null ? `
   </div>
 </div>
 
-<!-- Lessons Learned -->
+<!-- ── 17: Lessons Learned ───────────────────────────────── -->
 <div class="section">
-  <div class="section-header">Lessons Learned</div>
+  <div class="section-header"><span class="sec-num">17</span> Lessons Learned</div>
   <div class="section-body">
-    ${wellItems ? `<div class="tab-label">What Went Well</div><ul>${wellItems}</ul>` : ''}
-    ${improveItems ? `<div class="tab-label" style="margin-top:10px">What to Improve</div><ul>${improveItems}</ul>` : ''}
-    ${lessons.recommendations ? `<div class="tab-label" style="margin-top:10px">Recommendations</div><div class="notes-block">${esc(lessons.recommendations)}</div>` : ''}
+    ${wellItems ? `<div class="group-label">What Went Well</div><ul style="margin-bottom:8px">${wellItems}</ul>` : ''}
+    ${improveItems ? `<div class="group-label" style="margin-top:8px">What to Improve</div><ul style="margin-bottom:8px">${improveItems}</ul>` : ''}
+    ${lessons.recommendations ? `<div class="group-label" style="margin-top:8px">Recommendations</div><div class="notes-block">${esc(lessons.recommendations)}</div>` : ''}
     ${!wellItems && !improveItems && !lessons.recommendations ? `<div style="color:#9ca3af;font-size:9px;font-style:italic">No lessons learned recorded.</div>` : ''}
   </div>
 </div>
