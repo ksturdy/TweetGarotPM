@@ -180,9 +180,8 @@ const OpportunityProjectedRevenue: React.FC = () => {
       const contours: Record<number, ContourType> = {};
 
       opportunities.forEach(o => {
-        if (o.user_adjusted_start_date) {
-          startDates[o.id] = o.user_adjusted_start_date;
-        }
+        // Start dates are sourced from estimated_start_date (the canonical field).
+        // user_adjusted_start_date is no longer used for display — only estimated_start_date.
         if (o.user_adjusted_duration_months != null) {
           durations[o.id] = o.user_adjusted_duration_months;
         }
@@ -232,8 +231,22 @@ const OpportunityProjectedRevenue: React.FC = () => {
   }, []);
 
   const handleSaveModal = useCallback(() => {
+    // Clear local overrides for the saved opportunity so it re-reads from the
+    // freshly-saved estimated_start_date / estimated_end_date.
+    if (selectedOpportunity) {
+      setAdjustedStartDates(prev => {
+        const next = { ...prev };
+        delete next[selectedOpportunity.id];
+        return next;
+      });
+      setAdjustedDurationMonths(prev => {
+        const next = { ...prev };
+        delete next[selectedOpportunity.id];
+        return next;
+      });
+    }
     queryClient.invalidateQueries({ queryKey: ['opportunities'] });
-  }, [queryClient]);
+  }, [queryClient, selectedOpportunity]);
 
   const handleCloseModal = useCallback(() => {
     setSelectedOpportunity(null);
@@ -862,7 +875,14 @@ const OpportunityProjectedRevenue: React.FC = () => {
                     onChange={(e) => {
                       const newDate = e.target.value + '-01';
                       setAdjustedStartDates(prev => ({ ...prev, [p.opportunity.id]: newDate }));
-                      saveProjectionOverride(p.opportunity.id, { user_adjusted_start_date: newDate });
+                      const newEndDate = format(addMonths(parseISO(newDate), p.workDurationMonths), 'yyyy-MM-dd');
+                      opportunitiesService.update(p.opportunity.id, {
+                        estimated_start_date: newDate,
+                        estimated_end_date: newEndDate,
+                      }).then(() => {
+                        queryClient.invalidateQueries({ queryKey: ['opportunities', 'projectedRevenue'] });
+                        queryClient.invalidateQueries({ queryKey: ['opportunities'] });
+                      }).catch(err => console.error('Failed to update dates:', err));
                     }}
                     style={{
                       padding: '0.15rem 0.25rem', fontSize: '0.65rem',
@@ -895,7 +915,14 @@ const OpportunityProjectedRevenue: React.FC = () => {
                     onChange={(e) => {
                       const newMonths = parseInt(e.target.value);
                       setAdjustedDurationMonths(prev => ({ ...prev, [p.opportunity.id]: newMonths }));
-                      saveProjectionOverride(p.opportunity.id, { user_adjusted_duration_months: newMonths });
+                      const newEndDate = format(addMonths(p.projectedStart, newMonths), 'yyyy-MM-dd');
+                      opportunitiesService.update(p.opportunity.id, {
+                        estimated_end_date: newEndDate,
+                        user_adjusted_duration_months: newMonths,
+                      }).then(() => {
+                        queryClient.invalidateQueries({ queryKey: ['opportunities', 'projectedRevenue'] });
+                        queryClient.invalidateQueries({ queryKey: ['opportunities'] });
+                      }).catch(err => console.error('Failed to update duration:', err));
                     }}
                     style={{
                       padding: '0.15rem 0.25rem', fontSize: '0.65rem',
