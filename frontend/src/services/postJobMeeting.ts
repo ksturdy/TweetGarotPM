@@ -54,10 +54,22 @@ export interface GainFadeNote {
   created_at?: string;
 }
 
+export interface PostJobLaborByTrade {
+  trade: string;
+  location: 'field' | 'shop' | null;
+  label: string;
+  est_hours: number;
+  jtd_hours: number;
+  est_cost: number;
+  jtd_cost: number;
+  projected_cost: number;
+}
+
 export interface PostJobSnapshot {
   vistaLinked: boolean;
   contract: PostJobSnapshotContract | null;
   costByType: PostJobCostByType[];
+  laborByTrade: PostJobLaborByTrade[];
   gainFadePct: number | null;
   gainFadeDollars: number | null;
   team: PostJobTeamMember[];

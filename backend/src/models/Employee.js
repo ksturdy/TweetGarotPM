@@ -28,13 +28,13 @@ class Employee {
       query += ` AND e.office_location_id = $${params.length}`;
     }
 
-    if (filters.employment_status) {
+    if (filters.employment_status && filters.employment_status !== 'all') {
       params.push(filters.employment_status);
       query += ` AND e.employment_status = $${params.length}`;
-    } else {
-      // Default to active employees only
+    } else if (!filters.employment_status) {
       query += ` AND e.employment_status = 'active'`;
     }
+    // 'all' skips the filter entirely
 
     if (filters.search) {
       params.push(`%${filters.search}%`);

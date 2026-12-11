@@ -900,8 +900,8 @@ const ProjectFinancials: React.FC = () => {
             </div>
           )}
 
-          {/* ===== THREE-BOX SUMMARY ROW ===== */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem', marginBottom: '0.75rem' }}>
+          {/* ===== FOUR-BOX SUMMARY ROW ===== */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.65rem', marginBottom: '0.75rem' }}>
             {/* Box 1: Contract */}
             <div className="card" style={{ padding: '0.6rem 0.75rem' }}>
               <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', borderBottom: '2px solid #cbd5e1', paddingBottom: '0.25rem', marginBottom: '0.35rem' }}>Contract</div>
@@ -936,6 +936,63 @@ const ProjectFinancials: React.FC = () => {
                   <SRow label="Effective Backlog" value={fmt((c.backlog ?? 0) + (c.ipd_amount ?? 0))} highlight />
                 </>
               )}
+            </div>
+
+            {/* Box 4: Margins */}
+            <div className="card" style={{ padding: '0.6rem 0.75rem' }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#1e293b', textTransform: 'uppercase', borderBottom: '2px solid #cbd5e1', paddingBottom: '0.25rem', marginBottom: '0.35rem' }}>Margins</div>
+              <SRow label="Estimating Margin %" value={fmtPct(c.original_estimated_margin_pct)} />
+              <SRow label="Estimating Margin $" value={fmt(c.original_estimated_margin)} />
+              {project?.override_original_estimated_margin_pct != null && (
+                <SRow label="Override Margin %" value={fmtPct(project.override_original_estimated_margin_pct)} />
+              )}
+              {project?.override_original_estimated_margin != null && (
+                <SRow label="Override Margin $" value={fmt(project.override_original_estimated_margin)} />
+              )}
+              <SRow label="Prev Margin %" value={Number(c.prev_gross_profit_percent) >= 0.85 ? '—' : fmtPct(c.prev_gross_profit_percent)} />
+              <SRow label="Current Margin %" value={fmtPct(c.gross_profit_percent)} highlight valueColor={getGrossProfitColor(c.gross_profit_percent, project?.override_original_estimated_margin_pct ?? c.original_estimated_margin_pct)} />
+              <SRow label="Current Margin $" value={fmt(c.gross_profit_dollars)} highlight valueColor={getGrossProfitColor(c.gross_profit_dollars, project?.override_original_estimated_margin ?? c.original_estimated_margin)} />
+              <div style={{ marginTop: '0.4rem', paddingTop: '0.3rem', borderTop: '1px solid #f1f5f9' }}>
+                <button
+                  onClick={() => setShowOverrideInputs(!showOverrideInputs)}
+                  style={{ fontSize: '0.65rem', color: '#3b82f6', background: 'none', border: 'none', cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
+                >
+                  {showOverrideInputs ? 'Hide Override' : 'Set Margin Override'}
+                </button>
+                {showOverrideInputs && (
+                  <div style={{ marginTop: '0.35rem' }}>
+                    <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', marginBottom: '0.3rem' }}>
+                      <label style={{ fontSize: '0.68rem', color: '#475569', minWidth: '20px' }}>$</label>
+                      <input type="text" inputMode="numeric" value={marginOverride}
+                        onChange={e => handleMarginDollarChange(e.target.value)} onBlur={handleMarginDollarBlur}
+                        placeholder="Margin $"
+                        style={{ flex: 1, fontSize: '0.72rem', padding: '0.2rem 0.35rem', border: '1px solid #cbd5e1', borderRadius: '3px' }} />
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', marginBottom: '0.3rem' }}>
+                      <label style={{ fontSize: '0.68rem', color: '#475569', minWidth: '20px' }}>%</label>
+                      <input type="number" step="0.01" value={marginPctOverride}
+                        onChange={e => handleMarginPctChange(e.target.value)}
+                        placeholder="Margin %"
+                        style={{ flex: 1, fontSize: '0.72rem', padding: '0.2rem 0.35rem', border: '1px solid #cbd5e1', borderRadius: '3px' }} />
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+                      <button onClick={handleSaveOverrides} disabled={saveOverridesMutation.isPending}
+                        className="btn btn-primary" style={{ fontSize: '0.62rem', padding: '0.18rem 0.45rem' }}>
+                        {saveOverridesMutation.isPending ? 'Saving...' : 'Save'}
+                      </button>
+                      <button onClick={() => backfillMutation.mutate()}
+                        disabled={backfillMutation.isPending || (project?.override_original_estimated_margin == null && project?.override_original_estimated_margin_pct == null)}
+                        className="btn btn-secondary" style={{ fontSize: '0.62rem', padding: '0.18rem 0.45rem' }}>
+                        {backfillMutation.isPending ? 'Updating...' : 'Apply to Snapshots'}
+                      </button>
+                      <button onClick={handleClearOverrides} className="btn btn-secondary"
+                        style={{ fontSize: '0.62rem', padding: '0.18rem 0.45rem', color: '#ef4444' }}>
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -1303,89 +1360,16 @@ const ProjectFinancials: React.FC = () => {
             )}
           </div>
 
-          {/* ===== BOTTOM METRICS BAR ===== */}
-          <div style={{ marginBottom: '0.75rem' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.5rem', marginBottom: '0.5rem' }}>
-              <MetricChip label="Estimating Margin %" value={fmtPct(c.original_estimated_margin_pct)} accent="#1a56db" />
-              <MetricChip label="Override Margin %" value={fmtPct(project?.override_original_estimated_margin_pct)} accent="#8b5cf6" />
-              <MetricChip label="Prev Margin %" value={Number(c.prev_gross_profit_percent) >= 0.85 ? '—' : fmtPct(c.prev_gross_profit_percent)} accent="#f59e0b" />
-              <MetricChip label="Current Margin %" value={fmtPct(c.gross_profit_percent)} accent="#10b981"
-                valueColor={getGrossProfitColor(c.gross_profit_percent, c.original_estimated_margin_pct)} />
-              <MetricChip label="Projected Revenue" value={fmt(c.projected_revenue)} accent="#06b6d4" />
-              <MetricChip label="Estimating Margin" value={fmt(c.original_estimated_margin)} accent="#1a56db" />
-              <MetricChip label="Override Margin" value={fmt(project?.override_original_estimated_margin)} accent="#8b5cf6" />
-              <MetricChip label="Prev Margin" value={Number(c.prev_gross_profit_percent) >= 0.85 ? '—' : fmt(c.prev_gross_profit_dollars)} accent="#f59e0b" />
-              <MetricChip label="Current Margin" value={fmt(c.gross_profit_dollars)} accent="#10b981"
-                valueColor={getGrossProfitColor(c.gross_profit_dollars, c.original_estimated_margin)} />
-              <MetricChip label="Prev Projected Revenue" value={fmt(c.prev_projected_revenue)} accent="#06b6d4" />
-            </div>
-            {/* Margin override controls */}
-            <div style={{ padding: '0.35rem 0.6rem', background: '#f8fafc', borderRadius: 6, border: '1px solid #f1f5f9' }}>
-              {project?.override_original_estimated_margin != null && (
-                <div style={{ fontSize: '0.72rem', color: '#2563eb', marginBottom: '0.25rem' }}>
-                  Override: {fmt(project.override_original_estimated_margin)} ({fmtPct(project.override_original_estimated_margin_pct)})
-                </div>
-              )}
-              <button
-                onClick={() => setShowOverrideInputs(!showOverrideInputs)}
-                style={{ fontSize: '0.68rem', color: '#3b82f6', background: 'none', border: 'none', cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
-              >
-                {showOverrideInputs ? 'Hide Override' : 'Set Margin Override'}
-              </button>
-              {showOverrideInputs && (
-                <div style={{ marginTop: '0.35rem', padding: '0.5rem', background: '#f8fafc', borderRadius: '4px', border: '1px solid #e2e8f0', maxWidth: '400px' }}>
-                  <div style={{ fontSize: '0.65rem', color: '#64748b', marginBottom: '0.35rem' }}>
-                    Override Vista margin for snapshots & charts
-                  </div>
-                  <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', marginBottom: '0.35rem' }}>
-                    <label style={{ fontSize: '0.7rem', color: '#475569', minWidth: '25px' }}>$</label>
-                    <input
-                      type="text" inputMode="numeric" value={marginOverride}
-                      onChange={e => handleMarginDollarChange(e.target.value)}
-                      onBlur={handleMarginDollarBlur}
-                      placeholder="Margin $"
-                      style={{ flex: 1, fontSize: '0.75rem', padding: '0.25rem 0.4rem', border: '1px solid #cbd5e1', borderRadius: '3px' }}
-                    />
-                  </div>
-                  <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', marginBottom: '0.5rem' }}>
-                    <label style={{ fontSize: '0.7rem', color: '#475569', minWidth: '25px' }}>%</label>
-                    <input
-                      type="number" step="0.01" value={marginPctOverride}
-                      onChange={e => handleMarginPctChange(e.target.value)}
-                      placeholder="Margin %"
-                      style={{ flex: 1, fontSize: '0.75rem', padding: '0.25rem 0.4rem', border: '1px solid #cbd5e1', borderRadius: '3px' }}
-                    />
-                  </div>
-                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                    <button onClick={handleSaveOverrides} disabled={saveOverridesMutation.isPending}
-                      className="btn btn-primary" style={{ fontSize: '0.65rem', padding: '0.2rem 0.5rem' }}>
-                      {saveOverridesMutation.isPending ? 'Saving...' : 'Save'}
-                    </button>
-                    <button onClick={() => backfillMutation.mutate()}
-                      disabled={backfillMutation.isPending || (project?.override_original_estimated_margin == null && project?.override_original_estimated_margin_pct == null)}
-                      className="btn btn-secondary" style={{ fontSize: '0.65rem', padding: '0.2rem 0.5rem' }}>
-                      {backfillMutation.isPending ? 'Updating...' : 'Apply to Past Snapshots'}
-                    </button>
-                    <button onClick={handleClearOverrides} className="btn btn-secondary"
-                      style={{ fontSize: '0.65rem', padding: '0.2rem 0.5rem', color: '#ef4444' }}>
-                      Clear
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* ===== RATES BY PHASE PREFIX (Trade Drilldowns) ===== */}
+          {/* ===== LABOR BREAKDOWN (by trade / field / shop) ===== */}
           {costSummary && (
-            <div className="card" style={{ padding: 0, overflow: 'auto' }}>
-              <div style={{ padding: '0.5rem 0.75rem', borderBottom: '2px solid #e2e8f0', backgroundColor: '#f8fafc' }}>
-                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#1e293b', textTransform: 'uppercase' }}>Rates By Phase Prefix</span>
+            <div className="card" style={{ padding: 0, overflow: 'auto', marginBottom: '0.75rem' }}>
+              <div style={{ padding: '0.35rem 0.75rem', borderBottom: '1px solid #e2e8f0', backgroundColor: '#f8fafc' }}>
+                <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Labor Breakdown</span>
               </div>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
                 <thead>
                   <tr style={{ backgroundColor: '#f8fafc' }}>
-                    <th style={{ ...thStyle, textAlign: 'left' }}>Trade</th>
+                    <th style={{ ...thStyle, textAlign: 'left', minWidth: '160px' }}>Trade</th>
                     <th style={thStyle}>Est Hours</th>
                     <th style={thStyle}>JTD Hours</th>
                     <th style={thStyle}>Proj Hours</th>
@@ -1397,55 +1381,55 @@ const ProjectFinancials: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {(['pf', 'sm', 'pl'] as const).map(trade => {
-                    const ts = getTradeSummary(trade);
-                    const projHours = calcProjectedHours(ts);
-                    const tradeLabel = trade === 'pf' ? 'Pipefitter (PF)' : trade === 'sm' ? 'Sheet Metal (SM)' : 'Plumbing (PL)';
-                    const estRate = ts.est_hours > 0 ? ts.est_cost / ts.est_hours : 0;
-                    const jtdRate = ts.jtd_hours > 0 ? ts.jtd_cost / ts.jtd_hours : 0;
-                    return (
-                      <tr
-                        key={trade}
-                        onClick={() => drillIn(1, trade)}
-                        style={{ cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
-                        onMouseEnter={e => { (e.currentTarget as HTMLTableRowElement).style.backgroundColor = '#f8fafc'; }}
-                        onMouseLeave={e => { (e.currentTarget as HTMLTableRowElement).style.backgroundColor = ''; }}
-                      >
-                        <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 600, color: '#2563eb' }}>{tradeLabel}</td>
-                        <td style={tdStyle}>{fmtNum(ts.est_hours)}</td>
-                        <td style={tdStyle}>{fmtNum(ts.jtd_hours)}</td>
-                        <td style={{ ...tdStyle, color: getProjectedColor(projHours, ts.est_hours), fontWeight: 500 }}>{fmtNum(projHours)}</td>
-                        <td style={tdStyle}>{fmt(ts.est_cost)}</td>
-                        <td style={tdStyle}>{fmt(ts.jtd_cost)}</td>
-                        <td style={{ ...tdStyle, color: getProjectedColor(ts.projected_cost, ts.est_cost), fontWeight: 600 }}>{fmt(ts.projected_cost)}</td>
-                        <td style={tdStyle}>{estRate ? fmtRate(estRate) : '-'}</td>
-                        <td style={{ ...tdStyle, color: jtdRate && estRate ? getProjectedColor(jtdRate, estRate) : undefined, fontWeight: 500 }}>{jtdRate ? fmtRate(jtdRate) : '-'}</td>
-                      </tr>
-                    );
-                  })}
-                  {costSummary.labor.some((l: LaborTradeSummary) => l.trade === 'admin') && (() => {
-                    const admin = getTradeSummary('admin');
-                    const adminProjHours = calcProjectedHours(admin);
-                    const adminEstRate = admin.est_hours > 0 ? admin.est_cost / admin.est_hours : 0;
-                    const adminJtdRate = admin.jtd_hours > 0 ? admin.jtd_cost / admin.jtd_hours : 0;
-                    return (
-                      <tr
-                        onClick={() => drillIn(1, 'admin')}
-                        style={{ cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
-                        onMouseEnter={e => { (e.currentTarget as HTMLTableRowElement).style.backgroundColor = '#f8fafc'; }}
-                        onMouseLeave={e => { (e.currentTarget as HTMLTableRowElement).style.backgroundColor = ''; }}
-                      >
-                        <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 600, color: '#2563eb' }}>Office/Admin</td>
-                        <td style={tdStyle}>{fmtNum(admin.est_hours)}</td>
-                        <td style={tdStyle}>{fmtNum(admin.jtd_hours)}</td>
-                        <td style={{ ...tdStyle, color: getProjectedColor(adminProjHours, admin.est_hours), fontWeight: 500 }}>{fmtNum(adminProjHours)}</td>
-                        <td style={tdStyle}>{fmt(admin.est_cost)}</td>
-                        <td style={tdStyle}>{fmt(admin.jtd_cost)}</td>
-                        <td style={{ ...tdStyle, color: getProjectedColor(admin.projected_cost, admin.est_cost), fontWeight: 600 }}>{fmt(admin.projected_cost)}</td>
-                        <td style={tdStyle}>{adminEstRate ? fmtRate(adminEstRate) : '-'}</td>
-                        <td style={{ ...tdStyle, color: adminJtdRate && adminEstRate ? getProjectedColor(adminJtdRate, adminEstRate) : undefined, fontWeight: 500 }}>{adminJtdRate ? fmtRate(adminJtdRate) : '-'}</td>
-                      </tr>
-                    );
+                  {(() => {
+                    const TRADE_ORDER = ['pf', 'sm', 'pl', 'admin', 'other'];
+                    const LOC_ORDER = { field: 0, shop: 1, other: 2 };
+                    const TRADE_LABELS: Record<string, string> = { pf: 'Pipefitter (PF)', sm: 'Sheet Metal (SM)', pl: 'Plumbing (PL)', admin: 'Office/Admin', other: 'Other' };
+                    const TRADE_ABBR: Record<string, string> = { pf: 'PF', sm: 'SM', pl: 'PL', admin: 'AD', other: '?' };
+                    const TRADE_COLORS: Record<string, string> = { pf: '#2563eb', sm: '#10b981', pl: '#8b5cf6', admin: '#f59e0b', other: '#94a3b8' };
+                    const rows = [...costSummary.labor]
+                      .filter((r: LaborTradeSummary) => r.est_hours > 0 || r.jtd_hours > 0)
+                      .sort((a: LaborTradeSummary, b: LaborTradeSummary) => {
+                        const tDiff = TRADE_ORDER.indexOf(a.trade) - TRADE_ORDER.indexOf(b.trade);
+                        if (tDiff !== 0) return tDiff;
+                        return (LOC_ORDER[a.location] ?? 2) - (LOC_ORDER[b.location] ?? 2);
+                      });
+                    return rows.map((r: LaborTradeSummary) => {
+                      const baseLabel = TRADE_LABELS[r.trade] || r.trade;
+                      const locSuffix = r.location === 'field' ? ' — Field' : r.location === 'shop' ? ' — Shop' : '';
+                      const label = `${baseLabel}${locSuffix}`;
+                      const abbr = TRADE_ABBR[r.trade] || '?';
+                      const color = TRADE_COLORS[r.trade] || '#94a3b8';
+                      const projHours = calcProjectedHours(r);
+                      const estRate = r.est_hours > 0 ? r.est_cost / r.est_hours : 0;
+                      const jtdRate = r.jtd_hours > 0 ? r.jtd_cost / r.jtd_hours : 0;
+                      return (
+                        <tr
+                          key={`${r.trade}-${r.location}`}
+                          onClick={() => drillIn(1, r.trade)}
+                          style={{ cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
+                          onMouseEnter={e => { (e.currentTarget as HTMLTableRowElement).style.backgroundColor = '#f8fafc'; }}
+                          onMouseLeave={e => { (e.currentTarget as HTMLTableRowElement).style.backgroundColor = ''; }}
+                        >
+                          <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 600 }}>
+                            <span style={{
+                              display: 'inline-block', width: '1.2rem', height: '1.2rem', lineHeight: '1.2rem',
+                              textAlign: 'center', borderRadius: '3px', marginRight: '0.4rem',
+                              backgroundColor: color, color: '#fff', fontSize: '0.55rem', fontWeight: 700,
+                            }}>{abbr}</span>
+                            {label}
+                          </td>
+                          <td style={tdStyle}>{fmtNum(r.est_hours)}</td>
+                          <td style={tdStyle}>{fmtNum(r.jtd_hours)}</td>
+                          <td style={{ ...tdStyle, color: getProjectedColor(projHours, r.est_hours), fontWeight: 500 }}>{fmtNum(projHours)}</td>
+                          <td style={tdStyle}>{fmt(r.est_cost)}</td>
+                          <td style={tdStyle}>{fmt(r.jtd_cost)}</td>
+                          <td style={{ ...tdStyle, color: getProjectedColor(r.projected_cost, r.est_cost), fontWeight: 600 }}>{fmt(r.projected_cost)}</td>
+                          <td style={tdStyle}>{estRate ? fmtRate(estRate) : '-'}</td>
+                          <td style={{ ...tdStyle, color: jtdRate && estRate ? getProjectedColor(jtdRate, estRate) : undefined, fontWeight: 500 }}>{jtdRate ? fmtRate(jtdRate) : '-'}</td>
+                        </tr>
+                      );
+                    });
                   })()}
                 </tbody>
                 <tfoot>
@@ -1472,6 +1456,7 @@ const ProjectFinancials: React.FC = () => {
               </table>
             </div>
           )}
+
         </>
       )}
 
@@ -1511,6 +1496,21 @@ const MetricChip: React.FC<{ label: string; value: string; valueColor?: string; 
   }}>
     <div style={{ fontSize: '0.6rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.2rem' }}>{label}</div>
     <div style={{ fontSize: '0.9rem', fontWeight: 700, color: valueColor || '#1e293b' }}>{value}</div>
+  </div>
+);
+
+const DualMetricChip: React.FC<{ label: string; pct: string; dollar: string; accent?: string; pctColor?: string; dollarColor?: string }> = ({ label, pct, dollar, accent = '#1a56db', pctColor, dollarColor }) => (
+  <div style={{
+    background: '#fff',
+    border: '1px solid #e2e8f0',
+    borderLeft: `3px solid ${accent}`,
+    borderRadius: 8,
+    padding: '0.4rem 0.75rem',
+    boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+  }}>
+    <div style={{ fontSize: '0.58rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.15rem' }}>{label}</div>
+    <div style={{ fontSize: '0.85rem', fontWeight: 700, color: pctColor || '#1e293b', lineHeight: 1.2 }}>{pct}</div>
+    <div style={{ fontSize: '0.72rem', fontWeight: 500, color: dollarColor || '#64748b', marginTop: '0.1rem' }}>{dollar}</div>
   </div>
 );
 

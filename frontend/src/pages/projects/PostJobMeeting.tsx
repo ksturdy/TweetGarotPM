@@ -27,6 +27,7 @@ import {
   PostLessonsLearnedItem,
   PostCaseStudy,
   PostJobMeetingImage,
+  PostJobLaborByTrade,
 } from '../../services/postJobMeeting';
 import { MARKETS } from '../../constants/markets';
 import './PostJobMeeting.css';
@@ -122,13 +123,13 @@ const PostJobMeetingPage: React.FC = () => {
   });
 
   const { data: allEmployees = [] } = useQuery({
-    queryKey: ['employees-active'],
-    queryFn: () => employeesApi.getAll({ employmentStatus: 'active' }).then(r => r.data.data),
+    queryKey: ['employees-all'],
+    queryFn: () => employeesApi.getAll({ employmentStatus: 'all' }).then(r => r.data.data),
   });
 
-  const employeeOptions = allEmployees.map(e => ({
+  const employeeOptions = allEmployees.map((e: any) => ({
     value: String(e.id),
-    label: `${e.first_name} ${e.last_name}`,
+    label: e.employment_status !== 'active' ? `${e.first_name} ${e.last_name} (inactive)` : `${e.first_name} ${e.last_name}`,
     searchText: `${e.first_name} ${e.last_name} ${e.job_title || ''}`,
   }));
 
@@ -262,7 +263,7 @@ const PostJobMeetingPage: React.FC = () => {
     return <div className="pjm-page" style={{ color: '#6b7280', fontSize: '0.875rem' }}>Loading…</div>;
   }
 
-  const { contract, costByType = [], gainFadePct, gainFadeDollars, team = [], contacts = [], gainFadeNotes = [] } = snapshot || {};
+  const { contract, costByType = [], laborByTrade = [], gainFadePct, gainFadeDollars, team = [], contacts = [], gainFadeNotes = [] } = snapshot || {};
 
   const totalEst = costByType.reduce((s, r) => s + (r.est_cost || 0), 0);
   const totalJtd = costByType.reduce((s, r) => s + (r.jtd_cost || 0), 0);
@@ -912,6 +913,70 @@ const PostJobMeetingPage: React.FC = () => {
             <div style={{ color: '#9ca3af', fontSize: '0.8125rem', fontStyle: 'italic' }}>No Vista phase code data linked. Financial summary unavailable.</div>
           )}
         </div>
+
+        {/* Labor by Trade breakdown */}
+        {laborByTrade.length > 0 && (
+          <div className="pjm-auto-block">
+            <div className="pjm-auto-block-title">
+              <span className="pjm-auto-badge">AUTO</span>
+              Labor Hours, Cost &amp; Rates by Trade
+            </div>
+            <table className="pjm-summary-table">
+              <thead>
+                <tr>
+                  <th>Trade</th>
+                  <th style={{ textAlign: 'right' }}>Est Hours</th>
+                  <th style={{ textAlign: 'right' }}>JTD Hours</th>
+                  <th style={{ textAlign: 'right' }}>Est Cost</th>
+                  <th style={{ textAlign: 'right' }}>JTD Cost</th>
+                  <th style={{ textAlign: 'right' }}>Variance</th>
+                  <th style={{ textAlign: 'right' }}>Est Rate</th>
+                  <th style={{ textAlign: 'right' }}>JTD Rate</th>
+                </tr>
+              </thead>
+              <tbody>
+                {laborByTrade.map(r => {
+                  const variance = r.est_cost - r.jtd_cost;
+                  const estRate = r.est_hours > 0 ? r.est_cost / r.est_hours : null;
+                  const jtdRate = r.jtd_hours > 0 ? r.jtd_cost / r.jtd_hours : null;
+                  return (
+                    <tr key={r.trade}>
+                      <td>{r.label}</td>
+                      <td style={{ textAlign: 'right' }}>{r.est_hours ? r.est_hours.toLocaleString() : '—'}</td>
+                      <td style={{ textAlign: 'right' }}>{r.jtd_hours ? r.jtd_hours.toLocaleString() : '—'}</td>
+                      <td style={{ textAlign: 'right' }}>{fmt(r.est_cost)}</td>
+                      <td style={{ textAlign: 'right' }}>{fmt(r.jtd_cost)}</td>
+                      <td style={{ textAlign: 'right' }} className={variance >= 0 ? 'pjm-positive' : 'pjm-negative'}>{fmt(variance)}</td>
+                      <td style={{ textAlign: 'right' }}>{estRate != null ? `$${estRate.toFixed(2)}` : '—'}</td>
+                      <td style={{ textAlign: 'right' }}>{jtdRate != null ? `$${jtdRate.toFixed(2)}` : '—'}</td>
+                    </tr>
+                  );
+                })}
+                {(() => {
+                  const totEH = laborByTrade.reduce((s, r) => s + r.est_hours, 0);
+                  const totJH = laborByTrade.reduce((s, r) => s + r.jtd_hours, 0);
+                  const totEC = laborByTrade.reduce((s, r) => s + r.est_cost, 0);
+                  const totJC = laborByTrade.reduce((s, r) => s + r.jtd_cost, 0);
+                  const totVar = totEC - totJC;
+                  const totEstRate = totEH > 0 ? totEC / totEH : null;
+                  const totJtdRate = totJH > 0 ? totJC / totJH : null;
+                  return (
+                    <tr className="totals">
+                      <td>TOTAL LABOR</td>
+                      <td style={{ textAlign: 'right' }}>{totEH ? totEH.toLocaleString() : '—'}</td>
+                      <td style={{ textAlign: 'right' }}>{totJH ? totJH.toLocaleString() : '—'}</td>
+                      <td style={{ textAlign: 'right' }}>{fmt(totEC)}</td>
+                      <td style={{ textAlign: 'right' }}>{fmt(totJC)}</td>
+                      <td style={{ textAlign: 'right' }} className={totVar >= 0 ? 'pjm-positive' : 'pjm-negative'}>{fmt(totVar)}</td>
+                      <td style={{ textAlign: 'right' }}>{totEstRate != null ? `$${totEstRate.toFixed(2)}` : '—'}</td>
+                      <td style={{ textAlign: 'right' }}>{totJtdRate != null ? `$${totJtdRate.toFixed(2)}` : '—'}</td>
+                    </tr>
+                  );
+                })()}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {/* Contract summary */}
         {contract && (

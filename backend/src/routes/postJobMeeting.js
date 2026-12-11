@@ -40,7 +40,7 @@ router.get('/project/:projectId/snapshot', verifyProject, async (req, res, next)
     const { projectId } = req.params;
     const tid = req.tenantId;
 
-    const [contractResult, costResult, teamResult, contactResult, gainFadeNotesResult] = await Promise.all([
+    const [contractResult, costResult, laborTradeResult, teamResult, contactResult, gainFadeNotesResult] = await Promise.all([
       db.query(
         `SELECT contract_number, contract_amount, projected_revenue, earned_revenue,
                 gross_profit_percent, original_estimated_margin_pct,
@@ -60,6 +60,31 @@ router.get('/project/:projectId/snapshot', verifyProject, async (req, res, next)
          WHERE linked_project_id = $1 AND tenant_id = $2
          GROUP BY cost_type
          ORDER BY cost_type`,
+        [projectId, tid]
+      ),
+      db.query(
+        `SELECT
+           CASE
+             WHEN phase LIKE '30-%' OR phase LIKE '35-%' THEN 'sm'
+             WHEN phase LIKE '40-%' OR phase LIKE '45-%' THEN 'pf'
+             WHEN phase LIKE '50-%' OR phase LIKE '55-%' THEN 'pl'
+             WHEN phase LIKE '70-%' THEN 'admin'
+             ELSE 'other'
+           END AS trade,
+           CASE
+             WHEN phase LIKE '30-%' OR phase LIKE '40-%' OR phase LIKE '50-%' THEN 'field'
+             WHEN phase LIKE '35-%' OR phase LIKE '45-%' OR phase LIKE '55-%' THEN 'shop'
+             ELSE NULL
+           END AS location,
+           COALESCE(SUM(est_hours), 0)      AS est_hours,
+           COALESCE(SUM(jtd_hours), 0)      AS jtd_hours,
+           COALESCE(SUM(est_cost), 0)       AS est_cost,
+           COALESCE(SUM(jtd_cost), 0)       AS jtd_cost,
+           COALESCE(SUM(projected_cost), 0) AS projected_cost
+         FROM vp_phase_codes
+         WHERE linked_project_id = $1 AND tenant_id = $2 AND cost_type = 1
+         GROUP BY trade, location
+         ORDER BY trade, location`,
         [projectId, tid]
       ),
       db.query(
@@ -142,6 +167,31 @@ router.get('/project/:projectId/snapshot', verifyProject, async (req, res, next)
       gainFadeDollars = (earnedRev - contractAmt) + (estCost - jtdCost);
     }
 
+    const TRADE_BASE_LABELS = { pf: 'Pipefitter (PF)', sm: 'Sheet Metal (SM)', pl: 'Plumbing (PL)', admin: 'Office / Admin', other: 'Other' };
+    const TRADE_ORDER = ['pf', 'sm', 'pl', 'admin', 'other'];
+    const LOC_ORDER = { field: 0, shop: 1, null: 2 };
+    const laborByTrade = laborTradeResult.rows
+      .filter(r => parseFloat(r.est_hours) > 0 || parseFloat(r.jtd_hours) > 0)
+      .map(r => {
+        const baseLabel = TRADE_BASE_LABELS[r.trade] || r.trade;
+        const locLabel = r.location === 'field' ? 'Field' : r.location === 'shop' ? 'Shop' : null;
+        return {
+          trade: r.trade,
+          location: r.location || null,
+          label: locLabel ? `${baseLabel} — ${locLabel}` : baseLabel,
+          est_hours: parseFloat(r.est_hours),
+          jtd_hours: parseFloat(r.jtd_hours),
+          est_cost: parseFloat(r.est_cost),
+          jtd_cost: parseFloat(r.jtd_cost),
+          projected_cost: parseFloat(r.projected_cost),
+        };
+      })
+      .sort((a, b) => {
+        const tDiff = TRADE_ORDER.indexOf(a.trade) - TRADE_ORDER.indexOf(b.trade);
+        if (tDiff !== 0) return tDiff;
+        return (LOC_ORDER[a.location] ?? 2) - (LOC_ORDER[b.location] ?? 2);
+      });
+
     const gainFadeNotes = gainFadeNotesResult.rows.map(r => ({
       id: r.id,
       body: r.body,
@@ -156,6 +206,7 @@ router.get('/project/:projectId/snapshot', verifyProject, async (req, res, next)
       vistaLinked,
       contract,
       costByType,
+      laborByTrade,
       gainFadePct,
       gainFadeDollars,
       team: teamResult.rows,
