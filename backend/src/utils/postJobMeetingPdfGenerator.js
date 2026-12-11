@@ -344,23 +344,31 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
     </div>`).join('')}
   </div>` : ''}
 
-  <!-- Classification + Metrics footer -->
-  <div style="margin-top:auto;background:#f3f4f6;border-top:2px solid #e5e7eb">
-    <!-- Row 1: classification tags -->
-    <div style="padding:9px 20px;display:flex;gap:20px;flex-wrap:wrap;font-size:9px;border-bottom:1px solid #e5e7eb">
-      ${caseStudy.market ? `<div><span style="font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:0.05em;font-size:7.5px">Market</span><br>${esc(caseStudy.market)}</div>` : ''}
-      ${caseStudy.project_size ? `<div><span style="font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:0.05em;font-size:7.5px">Size</span><br>${esc(caseStudy.project_size)}</div>` : ''}
-      ${(caseStudy.construction_type||[]).length ? `<div><span style="font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:0.05em;font-size:7.5px">Construction Type</span><br>${caseStudy.construction_type.map(esc).join(' · ')}</div>` : ''}
-      ${(caseStudy.services_provided||[]).length ? `<div style="flex:1"><span style="font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:0.05em;font-size:7.5px">Services Provided</span><br>${caseStudy.services_provided.map(esc).join(' · ')}</div>` : ''}
+  <!-- Classification + Metrics footer — dark navy bar bookending the cover -->
+  <div style="margin-top:auto;background:linear-gradient(135deg,#0a1628 0%,#0f2a4e 55%,#1e3a5f 100%);border-top:3px solid #f97316;padding:14px 24px;display:grid;grid-template-columns:1fr 1fr 1fr 2fr;gap:16px">
+    <div>
+      <div style="font-size:7px;font-weight:800;text-transform:uppercase;letter-spacing:0.12em;color:#f97316;margin-bottom:4px">Market</div>
+      <div style="font-size:10px;font-weight:600;color:#fff">${esc(caseStudy.market || '—')}</div>
     </div>
-    <!-- Row 2: metrics (only if any are non-zero) -->
-    ${(caseStudy.cost_savings || caseStudy.timeline_improvement_days || caseStudy.quality_score) ? `
-    <div style="padding:9px 20px;display:flex;gap:24px;font-size:9px">
-      ${caseStudy.cost_savings ? `<div><span style="font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:0.05em;font-size:7.5px">Cost Savings</span><br><span style="font-size:12px;font-weight:800;color:#065f46">${fmt$(caseStudy.cost_savings)}</span></div>` : ''}
-      ${caseStudy.timeline_improvement_days ? `<div><span style="font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:0.05em;font-size:7.5px">Timeline Improvement</span><br><span style="font-size:12px;font-weight:800;color:#1e3a5f">${esc(caseStudy.timeline_improvement_days)} days</span></div>` : ''}
-      ${caseStudy.quality_score ? `<div><span style="font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:0.05em;font-size:7.5px">Quality Score</span><br><span style="font-size:12px;font-weight:800;color:#1e3a5f">${esc(caseStudy.quality_score)}%</span></div>` : ''}
-    </div>` : ''}
+    <div>
+      <div style="font-size:7px;font-weight:800;text-transform:uppercase;letter-spacing:0.12em;color:#f97316;margin-bottom:4px">Project Size</div>
+      <div style="font-size:10px;font-weight:600;color:#fff">${esc(caseStudy.project_size || '—')}</div>
+    </div>
+    <div>
+      <div style="font-size:7px;font-weight:800;text-transform:uppercase;letter-spacing:0.12em;color:#f97316;margin-bottom:4px">Construction Type</div>
+      <div style="font-size:10px;font-weight:600;color:#fff">${(caseStudy.construction_type||[]).length ? caseStudy.construction_type.map(esc).join(', ') : '—'}</div>
+    </div>
+    <div>
+      <div style="font-size:7px;font-weight:800;text-transform:uppercase;letter-spacing:0.12em;color:#f97316;margin-bottom:4px">Services Provided</div>
+      <div style="font-size:10px;font-weight:600;color:#fff">${(caseStudy.services_provided||[]).length ? caseStudy.services_provided.map(esc).join(' · ') : '—'}</div>
+    </div>
   </div>
+  ${(caseStudy.cost_savings || caseStudy.timeline_improvement_days || caseStudy.quality_score) ? `
+  <div style="background:#0a1628;padding:10px 24px;display:flex;gap:32px;border-top:1px solid rgba(255,255,255,0.08)">
+    ${caseStudy.cost_savings ? `<div><div style="font-size:7px;font-weight:800;text-transform:uppercase;letter-spacing:0.12em;color:#f97316;margin-bottom:3px">Cost Savings</div><div style="font-size:13px;font-weight:800;color:#34d399">${fmt$(caseStudy.cost_savings)}</div></div>` : ''}
+    ${caseStudy.timeline_improvement_days ? `<div><div style="font-size:7px;font-weight:800;text-transform:uppercase;letter-spacing:0.12em;color:#f97316;margin-bottom:3px">Timeline Improvement</div><div style="font-size:13px;font-weight:800;color:#fff">${esc(caseStudy.timeline_improvement_days)} days</div></div>` : ''}
+    ${caseStudy.quality_score ? `<div><div style="font-size:7px;font-weight:800;text-transform:uppercase;letter-spacing:0.12em;color:#f97316;margin-bottom:3px">Quality Score</div><div style="font-size:13px;font-weight:800;color:#fff">${esc(caseStudy.quality_score)}%</div></div>` : ''}
+  </div>` : ''}
 
 </div><!-- end cover page -->
 
