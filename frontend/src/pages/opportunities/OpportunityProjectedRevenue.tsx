@@ -93,6 +93,10 @@ const OpportunityProjectedRevenue: React.FC = () => {
   // Track whether we've initialized overrides from DB data
   const [overridesInitialized, setOverridesInitialized] = useState(false);
 
+  // Tracks which stale opportunities have already had their auto-pushed date saved this session,
+  // preventing duplicate saves during query refetch windows.
+  const staleDatesSavedRef = React.useRef<Set<number>>(new Set());
+
   // Settings — loaded from tenant API
   const [pursuitRules, setPursuitRules] = useState<DurationRule[]>(defaultPursuitRules);
   const [workDurationRules, setWorkDurationRules] = useState<DurationRule[]>(defaultWorkDurationRules);
@@ -252,6 +256,28 @@ const OpportunityProjectedRevenue: React.FC = () => {
     setSelectedOpportunity(null);
     setIsModalOpen(false);
   }, []);
+
+  // Auto-save stale auto-pushed dates back to estimated_start_date so the modal stays in sync.
+  // Once saved the date is in the future, so isStaleDate becomes false and this won't re-fire.
+  useEffect(() => {
+    if (!projections.length) return;
+    projections.forEach(p => {
+      if (!p.isStaleDate) return;
+      if (staleDatesSavedRef.current.has(p.opportunity.id)) return;
+      staleDatesSavedRef.current.add(p.opportunity.id);
+      const newStart = format(p.projectedStart, 'yyyy-MM-dd');
+      const newEnd = format(addMonths(p.projectedStart, p.workDurationMonths), 'yyyy-MM-dd');
+      opportunitiesService.update(p.opportunity.id, {
+        estimated_start_date: newStart,
+        estimated_end_date: newEnd,
+      }).then(() => {
+        queryClient.invalidateQueries({ queryKey: ['opportunities'] });
+      }).catch(err => {
+        staleDatesSavedRef.current.delete(p.opportunity.id);
+        console.error('Failed to auto-save stale date push:', err);
+      });
+    });
+  }, [projections, queryClient]);
 
   // Filter options
   const filterOptions = useMemo(() => {
