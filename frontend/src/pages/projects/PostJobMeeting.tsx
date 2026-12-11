@@ -489,20 +489,20 @@ const PostJobMeetingPage: React.FC = () => {
         const sc = sectionCompletion;
         const circles = [
           { num: 1,  id: 'pjm-sec-overview',       label: 'Project Overview',       done: !!sc['pjm-sec-overview'] },
-          { num: 2,  id: 'pjm-sec-team',            label: 'Team Performance',       done: !!sc['pjm-sec-team'] },
-          { num: 3,  id: 'pjm-sec-contacts',        label: 'Project Contacts',       done: !!sc['pjm-sec-contacts'] },
-          { num: 4,  id: 'pjm-sec-uncontrollable',  label: 'Uncontrollable Issues',  done: !!sc['pjm-sec-uncontrollable'] },
-          { num: 5,  id: 'pjm-sec-safety',          label: 'Safety',                 done: !!sc['pjm-sec-safety'] },
-          { num: 6,  id: 'pjm-sec-schedule',        label: 'Schedule / Proc.',       done: !!sc['pjm-sec-schedule'] },
-          { num: 7,  id: 'pjm-sec-logistics',       label: 'Logistics',              done: !!sc['pjm-sec-logistics'] },
-          { num: 8,  id: 'pjm-sec-virtual',         label: 'Virtual Construction',   done: !!sc['pjm-sec-virtual'] },
-          { num: 9,  id: 'pjm-sec-tool-crib',       label: 'Tool Crib',              done: !!sc['pjm-sec-tool-crib'] },
-          { num: 10, id: 'pjm-sec-estimating',      label: 'Estimating',             done: !!sc['pjm-sec-estimating'] },
-          { num: 11, id: 'pjm-sec-warranty',        label: 'Warranty & Service',     done: !!sc['pjm-sec-warranty'] },
-          { num: 12, id: 'pjm-sec-cost-contract',   label: 'Cost & Contract',        done: !!sc['pjm-sec-cost-contract'] },
-          { num: 13, id: 'pjm-sec-general',         label: 'General Comments',       done: !!sc['pjm-sec-general'] },
-          { num: 14, id: 'pjm-sec-financials',      label: 'Financial Summary',      done: !!sc['pjm-sec-financials'] },
-          { num: 15, id: 'pjm-sec-gain-fade',       label: 'Gain / Fade',            done: !!sc['pjm-sec-gain-fade'] },
+          { num: 2,  id: 'pjm-sec-financials',      label: 'Financial Summary',      done: !!sc['pjm-sec-financials'] },
+          { num: 3,  id: 'pjm-sec-gain-fade',       label: 'Gain / Fade',            done: !!sc['pjm-sec-gain-fade'] },
+          { num: 4,  id: 'pjm-sec-team',            label: 'Team Performance',       done: !!sc['pjm-sec-team'] },
+          { num: 5,  id: 'pjm-sec-contacts',        label: 'Project Contacts',       done: !!sc['pjm-sec-contacts'] },
+          { num: 6,  id: 'pjm-sec-uncontrollable',  label: 'Uncontrollable Issues',  done: !!sc['pjm-sec-uncontrollable'] },
+          { num: 7,  id: 'pjm-sec-safety',          label: 'Safety',                 done: !!sc['pjm-sec-safety'] },
+          { num: 8,  id: 'pjm-sec-schedule',        label: 'Schedule / Proc.',       done: !!sc['pjm-sec-schedule'] },
+          { num: 9,  id: 'pjm-sec-logistics',       label: 'Logistics',              done: !!sc['pjm-sec-logistics'] },
+          { num: 10, id: 'pjm-sec-virtual',         label: 'Virtual Construction',   done: !!sc['pjm-sec-virtual'] },
+          { num: 11, id: 'pjm-sec-tool-crib',       label: 'Tool Crib',              done: !!sc['pjm-sec-tool-crib'] },
+          { num: 12, id: 'pjm-sec-estimating',      label: 'Estimating',             done: !!sc['pjm-sec-estimating'] },
+          { num: 13, id: 'pjm-sec-warranty',        label: 'Warranty & Service',     done: !!sc['pjm-sec-warranty'] },
+          { num: 14, id: 'pjm-sec-cost-contract',   label: 'Cost & Contract',        done: !!sc['pjm-sec-cost-contract'] },
+          { num: 15, id: 'pjm-sec-general',         label: 'General Comments',       done: !!sc['pjm-sec-general'] },
           { num: 16, id: 'pjm-sec-risk',            label: 'Risk Outcomes',          done: !!sc['pjm-sec-risk'] },
           { num: 17, id: 'pjm-sec-lessons',         label: 'Lessons Learned',        done: !!sc['pjm-sec-lessons'] },
         ];
@@ -755,328 +755,8 @@ const PostJobMeetingPage: React.FC = () => {
         </div>
       </Section>
 
-      {/* Team Performance */}
-      <Section title="Team Performance" sub="Project team roster and performance ratings" defaultOpen id="pjm-sec-team" num={2}>
-        {(() => {
-          const members = teamPerf.members || [];
-
-          const updateMember = (globalIdx: number, patch: Partial<PostTeamMemberReview>) =>
-            setTeamPerf(tp => ({ ...tp, members: tp.members?.map((r, j) => j === globalIdx ? { ...r, ...patch } : r) }));
-          const removeMember = (globalIdx: number) =>
-            setTeamPerf(tp => ({ ...tp, members: tp.members?.filter((_, j) => j !== globalIdx) }));
-
-          const mgmtMembers = members.filter(m => officeRolesSet.has(m.role));
-          const fieldMembers = members.filter(m => !officeRolesSet.has(m.role));
-
-          const mgmtRow = (m: PostTeamMemberReview) => {
-            const idx = members.indexOf(m);
-            return (
-              <tr key={m.id}>
-                <td style={{ fontWeight: 500, fontSize: '0.85rem' }}>{m.name}</td>
-                <td>
-                  <select value={m.role || ''} onChange={e => updateMember(idx, { role: e.target.value })} style={teamSelectStyle}>
-                    <option value="">—</option>
-                    {OFFICE_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
-                  </select>
-                </td>
-                <td><StarRating value={m.rating} onChange={v => updateMember(idx, { rating: v as 1|2|3|4|5 })} /></td>
-                <td><input type="text" value={m.notes || ''} placeholder="Notes…" onChange={e => updateMember(idx, { notes: e.target.value })} /></td>
-                <td><button className="pjm-btn-icon" onClick={() => removeMember(idx)}><TrashIcon /></button></td>
-              </tr>
-            );
-          };
-
-          const fieldRow = (m: PostTeamMemberReview) => {
-            const idx = members.indexOf(m);
-            return (
-              <tr key={m.id}>
-                <td style={{ fontWeight: 500, fontSize: '0.85rem' }}>{m.name}</td>
-                <td>
-                  <select value={m.trade || ''} onChange={e => updateMember(idx, { trade: e.target.value || undefined })} style={teamSelectStyle}>
-                    <option value="">—</option>
-                    {ASSIGNMENT_TRADES.map(t => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                </td>
-                <td>
-                  <select value={m.role || ''} onChange={e => updateMember(idx, { role: e.target.value })} style={teamSelectStyle}>
-                    <option value="">—</option>
-                    {ASSIGNMENT_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
-                  </select>
-                </td>
-                <td><StarRating value={m.rating} onChange={v => updateMember(idx, { rating: v as 1|2|3|4|5 })} /></td>
-                <td><input type="text" value={m.notes || ''} placeholder="Notes…" onChange={e => updateMember(idx, { notes: e.target.value })} /></td>
-                <td><button className="pjm-btn-icon" onClick={() => removeMember(idx)}><TrashIcon /></button></td>
-              </tr>
-            );
-          };
-
-          return (
-            <div style={{ marginBottom: '1rem' }}>
-              {/* Office / Management */}
-              <div style={groupLabelStyle}>Office / Management</div>
-              <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
-                <thead><tr><th>Name</th><th style={{ width: 160 }}>Role</th><th style={{ width: 120 }}>Rating</th><th>Notes</th><th style={{ width: 32 }} /></tr></thead>
-                <tbody>{mgmtMembers.map(m => mgmtRow(m))}</tbody>
-              </table>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: '1.25rem' }}>
-                <span style={{ fontSize: '12px', color: '#6b7280', whiteSpace: 'nowrap' }}>+ Add:</span>
-                <SearchableSelect
-                  options={employeeOptions}
-                  value={addMgmtValue}
-                  onChange={val => {
-                    if (!val) return;
-                    const emp = allEmployees.find(e => String(e.id) === val);
-                    if (!emp) return;
-                    setTeamPerf(tp => ({
-                      ...tp,
-                      members: [...(tp.members || []), {
-                        id: uid(),
-                        name: `${emp.first_name} ${emp.last_name}`,
-                        role: 'Project Manager',
-                        employee_id: emp.id,
-                      }],
-                    }));
-                    setAddMgmtValue('');
-                  }}
-                  placeholder="Search employees…"
-                  style={{ width: 260 }}
-                />
-              </div>
-
-              {/* Field Crew — grouped by trade */}
-              <div style={groupLabelStyle}>Field Crew</div>
-              {(() => {
-                const fieldHead = (
-                  <thead><tr><th>Name</th><th style={{ width: 130 }}>Trade</th><th style={{ width: 140 }}>Role</th><th style={{ width: 120 }}>Rating</th><th>Notes</th><th style={{ width: 32 }} /></tr></thead>
-                );
-                const roleOrder = new Map<string, number>(ASSIGNMENT_ROLES.map((r, i) => [r, i]));
-                const sortByRole = (a: PostTeamMemberReview, b: PostTeamMemberReview) =>
-                  (roleOrder.get(a.role) ?? 999) - (roleOrder.get(b.role) ?? 999);
-
-                const tradeGroups: { label: string; rows: PostTeamMemberReview[] }[] = [];
-                const seen = new Set<string>();
-                // Known trades first (preserves ASSIGNMENT_TRADES order)
-                for (const trade of ASSIGNMENT_TRADES) {
-                  const rows = fieldMembers.filter(m => m.trade === trade).sort(sortByRole);
-                  if (rows.length) { tradeGroups.push({ label: trade, rows }); seen.add(trade); }
-                }
-                // Any unknown/custom trades
-                const otherTrades = [...new Set(fieldMembers.filter(m => m.trade && !seen.has(m.trade)).map(m => m.trade!))];
-                for (const trade of otherTrades) {
-                  tradeGroups.push({ label: trade, rows: fieldMembers.filter(m => m.trade === trade).sort(sortByRole) });
-                }
-                // No trade
-                const noTrade = fieldMembers.filter(m => !m.trade).sort(sortByRole);
-                if (noTrade.length) tradeGroups.push({ label: 'Unassigned', rows: noTrade });
-
-                return tradeGroups.map(({ label, rows }) => (
-                  <div key={label} style={{ marginBottom: '0.75rem' }}>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 600, color: '#6b7280', marginBottom: '0.25rem', paddingLeft: 2 }}>{label}</div>
-                    <table className="pjm-detail-table">
-                      {fieldHead}
-                      <tbody>{rows.map(m => fieldRow(m))}</tbody>
-                    </table>
-                  </div>
-                ));
-              })()}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: '12px', color: '#6b7280', whiteSpace: 'nowrap' }}>+ Add:</span>
-                <SearchableSelect
-                  options={employeeOptions}
-                  value={addFieldValue}
-                  onChange={val => {
-                    if (!val) return;
-                    const emp = allEmployees.find(e => String(e.id) === val);
-                    if (!emp) return;
-                    const snap = snapshot?.team.find(m => m.emp_id === emp.id);
-                    setTeamPerf(tp => ({
-                      ...tp,
-                      members: [...(tp.members || []), {
-                        id: uid(),
-                        name: `${emp.first_name} ${emp.last_name}`,
-                        role: snap?.role || '',
-                        trade: snap?.trade || undefined,
-                        employee_id: emp.id,
-                      }],
-                    }));
-                    setAddFieldValue('');
-                  }}
-                  placeholder="Search employees…"
-                  style={{ width: 260 }}
-                />
-              </div>
-            </div>
-          );
-        })()}
-
-        <div>
-          <label className="pjm-field-label">Overall Team Notes</label>
-          <textarea className="pjm-textarea" rows={3} value={teamPerf.overall_notes || ''} placeholder="Overall team performance narrative, recognition, notable contributions…" onChange={e => setTeamPerf(tp => ({ ...tp, overall_notes: e.target.value }))} />
-        </div>
-
-        <div className="pjm-section-actions">
-          {updateSection.isPending && updateSection.variables?.section === 'team_performance' && <span className="pjm-saving">Saving…</span>}
-          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-team', 'team_performance', teamPerf)}
-            style={{ background: sectionCompletion['pjm-sec-team'] ? '#16a34a' : undefined }}>
-            {sectionCompletion['pjm-sec-team'] ? '✓ Completed' : 'Mark Complete'}
-          </button>
-        </div>
-      </Section>
-
-      {/* Project Contacts */}
-      <Section title="Project Contacts" sub="GC, Owner, Architect, and other key contacts" defaultOpen id="pjm-sec-contacts" num={3}>
-        {contacts.length > 0 && (() => {
-          const getReview = (c: typeof contacts[0]): ContactReview => {
-            const key = `${c.company}|${c.first_name}|${c.last_name}`;
-            return contactSum.contact_reviews?.find(r => r.key === key) || { key };
-          };
-          const updateReview = (c: typeof contacts[0], patch: Partial<ContactReview>) => {
-            const key = `${c.company}|${c.first_name}|${c.last_name}`;
-            setContactSum(cs => {
-              const reviews = cs.contact_reviews || [];
-              const idx = reviews.findIndex(r => r.key === key);
-              if (idx >= 0) {
-                return { ...cs, contact_reviews: reviews.map((r, i) => i === idx ? { ...r, ...patch } : r) };
-              }
-              return { ...cs, contact_reviews: [...reviews, { key, ...patch }] };
-            });
-          };
-          return (
-            <div className="pjm-auto-block">
-              <div className="pjm-auto-block-title">
-                <span className="pjm-auto-badge">AUTO</span>
-                Project Companies & Contacts
-              </div>
-              <table className="pjm-team-table">
-                <thead><tr><th>Role</th><th>Company</th><th>Contact</th><th style={{ width: 120 }}>Rating</th><th>Notes</th></tr></thead>
-                <tbody>
-                  {contacts.map((c, i) => {
-                    const review = getReview(c);
-                    return (
-                      <tr key={i}>
-                        <td>{COMPANY_ROLE_LABELS[c.company_role] || c.company_role}</td>
-                        <td style={{ fontWeight: 500 }}>{c.company}</td>
-                        <td>{c.first_name} {c.last_name}{c.title ? `, ${c.title}` : ''}</td>
-                        <td><StarRating value={review.rating} onChange={v => updateReview(c, { rating: v as 1|2|3|4|5 })} /></td>
-                        <td><input type="text" value={review.notes || ''} placeholder="Things to remember, would work with again, issues…" onChange={e => updateReview(c, { notes: e.target.value })} style={{ width: '100%', border: 'none', background: 'transparent', fontSize: '0.8rem', outline: 'none', fontFamily: 'inherit' }} /></td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          );
-        })()}
-
-        {/* Additional contacts */}
-        <div style={{ marginBottom: '1rem' }}>
-          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#374151', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.5rem' }}>Additional Contacts</div>
-          <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
-            <thead><tr><th style={{ width: '18%' }}>Role</th><th style={{ width: '22%' }}>Name</th><th style={{ width: 120 }}>Rating</th><th>Notes</th><th style={{ width: 32 }}></th></tr></thead>
-            <tbody>
-              {(contactSum.additional_contacts || []).map((c, i) => (
-                <tr key={c.id}>
-                  <td><input type="text" value={c.role} placeholder="Role" onChange={e => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.map((r, j) => j === i ? { ...r, role: e.target.value } : r) }))} /></td>
-                  <td><input type="text" value={c.name} placeholder="Name" onChange={e => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.map((r, j) => j === i ? { ...r, name: e.target.value } : r) }))} /></td>
-                  <td><StarRating value={c.rating} onChange={v => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.map((r, j) => j === i ? { ...r, rating: v as 1|2|3|4|5 } : r) }))} /></td>
-                  <td><input type="text" value={c.notes || ''} placeholder="Things to remember, would work with again, issues…" onChange={e => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.map((r, j) => j === i ? { ...r, notes: e.target.value } : r) }))} /></td>
-                  <td><button className="pjm-btn-icon" onClick={() => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.filter((_, j) => j !== i) }))}><TrashIcon /></button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <button className="pjm-btn-ghost" onClick={() => setContactSum(cs => ({ ...cs, additional_contacts: [...(cs.additional_contacts || []), { id: uid(), role: '', name: '' }] }))}>+ Add Contact</button>
-        </div>
-
-        <div>
-          <label className="pjm-field-label">Contact Notes</label>
-          <textarea className="pjm-textarea" rows={2} value={contactSum.notes || ''} placeholder="Relationship notes, key interactions, recommendations for future work…" onChange={e => setContactSum(cs => ({ ...cs, notes: e.target.value }))} />
-        </div>
-
-        <div className="pjm-section-actions">
-          {updateSection.isPending && updateSection.variables?.section === 'contact_summary' && <span className="pjm-saving">Saving…</span>}
-          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-contacts', 'contact_summary', contactSum)}
-            style={{ background: sectionCompletion['pjm-sec-contacts'] ? '#16a34a' : undefined }}>
-            {sectionCompletion['pjm-sec-contacts'] ? '✓ Completed' : 'Mark Complete'}
-          </button>
-        </div>
-      </Section>
-
-      {/* Meeting Notes Sections — item + explanation tables */}
-      {([
-        { key: 'uncontrollable_issues', label: 'Uncontrollable Issues',    id: 'pjm-sec-uncontrollable' },
-        { key: 'safety_discussion',     label: 'Safety',                   id: 'pjm-sec-safety' },
-        { key: 'schedule_procurement',  label: 'Schedule / Procurement',   id: 'pjm-sec-schedule' },
-        { key: 'logistics',             label: 'Logistics',                id: 'pjm-sec-logistics' },
-        { key: 'virtual_construction',  label: 'Virtual Construction',     id: 'pjm-sec-virtual' },
-        { key: 'tool_crib',             label: 'Tool Crib',                id: 'pjm-sec-tool-crib' },
-        { key: 'estimating',            label: 'Estimating',               id: 'pjm-sec-estimating' },
-        { key: 'warranty_service',      label: 'Warranty and Service',     id: 'pjm-sec-warranty' },
-        { key: 'cost_contract_review',  label: 'Cost and Contract Review', id: 'pjm-sec-cost-contract' },
-      ] as { key: keyof Pick<typeof summary, 'uncontrollable_issues' | 'safety_discussion' | 'schedule_procurement' | 'logistics' | 'virtual_construction' | 'tool_crib' | 'estimating' | 'warranty_service' | 'cost_contract_review'>; label: string; id: string }[]).map(({ key, label, id }, sIdx) => {
-        const items = (summary[key] as PostMeetingNoteItem[] | undefined) || [];
-        const addItem = () => setSummary(s => ({ ...s, [key]: [...((s[key] as PostMeetingNoteItem[]) || []), { id: uid(), item: '', explanation: '' }] }));
-        const updateItem = (i: number, field: 'item' | 'explanation', val: string) =>
-          setSummary(s => ({ ...s, [key]: ((s[key] as PostMeetingNoteItem[]) || []).map((r, j) => j === i ? { ...r, [field]: val } : r) }));
-        const removeItem = (i: number) =>
-          setSummary(s => ({ ...s, [key]: ((s[key] as PostMeetingNoteItem[]) || []).filter((_, j) => j !== i) }));
-        return (
-          <Section key={key} title={label} defaultOpen id={id} num={4 + sIdx}>
-            <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
-              <thead>
-                <tr>
-                  <th style={{ width: '30%' }}>Item</th>
-                  <th>Explanation</th>
-                  <th style={{ width: 32 }}></th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((row, i) => (
-                  <tr key={row.id}>
-                    <td><input type="text" value={row.item} placeholder="Topic or item…" onChange={e => updateItem(i, 'item', e.target.value)} /></td>
-                    <td className="pjm-td-explanation">
-                      <textarea
-                        value={row.explanation}
-                        placeholder="Details or explanation…"
-                        rows={1}
-                        onChange={e => { updateItem(i, 'explanation', e.target.value); }}
-                        onInput={e => { const t = e.target as HTMLTextAreaElement; t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }}
-                        ref={el => { if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }}
-                      />
-                    </td>
-                    <td style={{ verticalAlign: 'top', paddingTop: '0.4rem' }}><button className="pjm-btn-icon" onClick={() => removeItem(i)}><TrashIcon /></button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="pjm-add-row-bar">
-              <button className="pjm-btn-ghost" onClick={addItem}>+ Add Item</button>
-            </div>
-            <div className="pjm-section-actions">
-              {updateSection.isPending && updateSection.variables?.section === 'project_summary' && <span className="pjm-saving">Saving…</span>}
-              <button className="pjm-btn-save" onClick={() => markComplete(id, 'project_summary', summary)}
-                style={{ background: sectionCompletion[id] ? '#16a34a' : undefined }}>
-                {sectionCompletion[id] ? '✓ Completed' : 'Mark Complete'}
-              </button>
-            </div>
-          </Section>
-        );
-      })}
-
-      {/* General Comments — free-text */}
-      <Section title="General Comments" defaultOpen id="pjm-sec-general" num={13}>
-        <textarea className="pjm-textarea" rows={5} value={summary.meeting_notes || ''} onChange={e => setSummary(s => ({ ...s, meeting_notes: e.target.value }))} />
-        <div className="pjm-section-actions">
-          {updateSection.isPending && updateSection.variables?.section === 'project_summary' && <span className="pjm-saving">Saving…</span>}
-          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-general', 'project_summary', summary)}
-            style={{ background: sectionCompletion['pjm-sec-general'] ? '#16a34a' : undefined }}>
-            {sectionCompletion['pjm-sec-general'] ? '✓ Completed' : 'Mark Complete'}
-          </button>
-        </div>
-      </Section>
-
       {/* Financial Summary */}
-      <Section title="Financial Summary" sub="Contract value, earned revenue, and cost breakdown" defaultOpen id="pjm-sec-financials" num={14}>
+      <Section title="Financial Summary" sub="Contract value, earned revenue, and cost breakdown" defaultOpen id="pjm-sec-financials" num={2}>
         {/* Gain/Fade banner */}
         {gainFadePct != null && (
           <div className={`pjm-gain-banner ${gainBannerClass}`}>
@@ -1345,7 +1025,7 @@ const PostJobMeetingPage: React.FC = () => {
       </Section>
 
       {/* Gain / Fade Detail */}
-      <Section title="Gain / Fade Detail" sub="Category-level gain and fade breakdown" defaultOpen id="pjm-sec-gain-fade" num={15}>
+      <Section title="Gain / Fade Detail" sub="Category-level gain and fade breakdown" defaultOpen id="pjm-sec-gain-fade" num={3}>
         {gainFadePct != null && (
           <div className={`pjm-gain-banner ${gainBannerClass}`} style={{ marginBottom: '1rem' }}>
             <div className="pjm-gain-item">
@@ -1420,6 +1100,326 @@ const PostJobMeetingPage: React.FC = () => {
           <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-gain-fade', 'gain_fade', gainFade)}
             style={{ background: sectionCompletion['pjm-sec-gain-fade'] ? '#16a34a' : undefined }}>
             {sectionCompletion['pjm-sec-gain-fade'] ? '✓ Completed' : 'Mark Complete'}
+          </button>
+        </div>
+      </Section>
+
+      {/* Team Performance */}
+      <Section title="Team Performance" sub="Project team roster and performance ratings" defaultOpen id="pjm-sec-team" num={4}>
+        {(() => {
+          const members = teamPerf.members || [];
+
+          const updateMember = (globalIdx: number, patch: Partial<PostTeamMemberReview>) =>
+            setTeamPerf(tp => ({ ...tp, members: tp.members?.map((r, j) => j === globalIdx ? { ...r, ...patch } : r) }));
+          const removeMember = (globalIdx: number) =>
+            setTeamPerf(tp => ({ ...tp, members: tp.members?.filter((_, j) => j !== globalIdx) }));
+
+          const mgmtMembers = members.filter(m => officeRolesSet.has(m.role));
+          const fieldMembers = members.filter(m => !officeRolesSet.has(m.role));
+
+          const mgmtRow = (m: PostTeamMemberReview) => {
+            const idx = members.indexOf(m);
+            return (
+              <tr key={m.id}>
+                <td style={{ fontWeight: 500, fontSize: '0.85rem' }}>{m.name}</td>
+                <td>
+                  <select value={m.role || ''} onChange={e => updateMember(idx, { role: e.target.value })} style={teamSelectStyle}>
+                    <option value="">—</option>
+                    {OFFICE_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+                  </select>
+                </td>
+                <td><StarRating value={m.rating} onChange={v => updateMember(idx, { rating: v as 1|2|3|4|5 })} /></td>
+                <td><input type="text" value={m.notes || ''} placeholder="Notes…" onChange={e => updateMember(idx, { notes: e.target.value })} /></td>
+                <td><button className="pjm-btn-icon" onClick={() => removeMember(idx)}><TrashIcon /></button></td>
+              </tr>
+            );
+          };
+
+          const fieldRow = (m: PostTeamMemberReview) => {
+            const idx = members.indexOf(m);
+            return (
+              <tr key={m.id}>
+                <td style={{ fontWeight: 500, fontSize: '0.85rem' }}>{m.name}</td>
+                <td>
+                  <select value={m.trade || ''} onChange={e => updateMember(idx, { trade: e.target.value || undefined })} style={teamSelectStyle}>
+                    <option value="">—</option>
+                    {ASSIGNMENT_TRADES.map(t => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </td>
+                <td>
+                  <select value={m.role || ''} onChange={e => updateMember(idx, { role: e.target.value })} style={teamSelectStyle}>
+                    <option value="">—</option>
+                    {ASSIGNMENT_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+                  </select>
+                </td>
+                <td><StarRating value={m.rating} onChange={v => updateMember(idx, { rating: v as 1|2|3|4|5 })} /></td>
+                <td><input type="text" value={m.notes || ''} placeholder="Notes…" onChange={e => updateMember(idx, { notes: e.target.value })} /></td>
+                <td><button className="pjm-btn-icon" onClick={() => removeMember(idx)}><TrashIcon /></button></td>
+              </tr>
+            );
+          };
+
+          return (
+            <div style={{ marginBottom: '1rem' }}>
+              {/* Office / Management */}
+              <div style={groupLabelStyle}>Office / Management</div>
+              <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
+                <thead><tr><th>Name</th><th style={{ width: 160 }}>Role</th><th style={{ width: 120 }}>Rating</th><th>Notes</th><th style={{ width: 32 }} /></tr></thead>
+                <tbody>{mgmtMembers.map(m => mgmtRow(m))}</tbody>
+              </table>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: '1.25rem' }}>
+                <span style={{ fontSize: '12px', color: '#6b7280', whiteSpace: 'nowrap' }}>+ Add:</span>
+                <SearchableSelect
+                  options={employeeOptions}
+                  value={addMgmtValue}
+                  onChange={val => {
+                    if (!val) return;
+                    const emp = allEmployees.find(e => String(e.id) === val);
+                    if (!emp) return;
+                    setTeamPerf(tp => ({
+                      ...tp,
+                      members: [...(tp.members || []), {
+                        id: uid(),
+                        name: `${emp.first_name} ${emp.last_name}`,
+                        role: 'Project Manager',
+                        employee_id: emp.id,
+                      }],
+                    }));
+                    setAddMgmtValue('');
+                  }}
+                  placeholder="Search employees…"
+                  style={{ width: 260 }}
+                />
+              </div>
+
+              {/* Field Crew — grouped by trade */}
+              <div style={groupLabelStyle}>Field Crew</div>
+              {(() => {
+                const fieldHead = (
+                  <thead><tr><th>Name</th><th style={{ width: 130 }}>Trade</th><th style={{ width: 140 }}>Role</th><th style={{ width: 120 }}>Rating</th><th>Notes</th><th style={{ width: 32 }} /></tr></thead>
+                );
+                const roleOrder = new Map<string, number>(ASSIGNMENT_ROLES.map((r, i) => [r, i]));
+                const sortByRole = (a: PostTeamMemberReview, b: PostTeamMemberReview) =>
+                  (roleOrder.get(a.role) ?? 999) - (roleOrder.get(b.role) ?? 999);
+
+                const tradeGroups: { label: string; rows: PostTeamMemberReview[] }[] = [];
+                const seen = new Set<string>();
+                // Known trades first (preserves ASSIGNMENT_TRADES order)
+                for (const trade of ASSIGNMENT_TRADES) {
+                  const rows = fieldMembers.filter(m => m.trade === trade).sort(sortByRole);
+                  if (rows.length) { tradeGroups.push({ label: trade, rows }); seen.add(trade); }
+                }
+                // Any unknown/custom trades
+                const otherTrades = [...new Set(fieldMembers.filter(m => m.trade && !seen.has(m.trade)).map(m => m.trade!))];
+                for (const trade of otherTrades) {
+                  tradeGroups.push({ label: trade, rows: fieldMembers.filter(m => m.trade === trade).sort(sortByRole) });
+                }
+                // No trade
+                const noTrade = fieldMembers.filter(m => !m.trade).sort(sortByRole);
+                if (noTrade.length) tradeGroups.push({ label: 'Unassigned', rows: noTrade });
+
+                return tradeGroups.map(({ label, rows }) => (
+                  <div key={label} style={{ marginBottom: '0.75rem' }}>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 600, color: '#6b7280', marginBottom: '0.25rem', paddingLeft: 2 }}>{label}</div>
+                    <table className="pjm-detail-table">
+                      {fieldHead}
+                      <tbody>{rows.map(m => fieldRow(m))}</tbody>
+                    </table>
+                  </div>
+                ));
+              })()}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: '12px', color: '#6b7280', whiteSpace: 'nowrap' }}>+ Add:</span>
+                <SearchableSelect
+                  options={employeeOptions}
+                  value={addFieldValue}
+                  onChange={val => {
+                    if (!val) return;
+                    const emp = allEmployees.find(e => String(e.id) === val);
+                    if (!emp) return;
+                    const snap = snapshot?.team.find(m => m.emp_id === emp.id);
+                    setTeamPerf(tp => ({
+                      ...tp,
+                      members: [...(tp.members || []), {
+                        id: uid(),
+                        name: `${emp.first_name} ${emp.last_name}`,
+                        role: snap?.role || '',
+                        trade: snap?.trade || undefined,
+                        employee_id: emp.id,
+                      }],
+                    }));
+                    setAddFieldValue('');
+                  }}
+                  placeholder="Search employees…"
+                  style={{ width: 260 }}
+                />
+              </div>
+            </div>
+          );
+        })()}
+
+        <div>
+          <label className="pjm-field-label">Overall Team Notes</label>
+          <textarea className="pjm-textarea" rows={3} value={teamPerf.overall_notes || ''} placeholder="Overall team performance narrative, recognition, notable contributions…" onChange={e => setTeamPerf(tp => ({ ...tp, overall_notes: e.target.value }))} />
+        </div>
+
+        <div className="pjm-section-actions">
+          {updateSection.isPending && updateSection.variables?.section === 'team_performance' && <span className="pjm-saving">Saving…</span>}
+          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-team', 'team_performance', teamPerf)}
+            style={{ background: sectionCompletion['pjm-sec-team'] ? '#16a34a' : undefined }}>
+            {sectionCompletion['pjm-sec-team'] ? '✓ Completed' : 'Mark Complete'}
+          </button>
+        </div>
+      </Section>
+
+      {/* Project Contacts */}
+      <Section title="Project Contacts" sub="GC, Owner, Architect, and other key contacts" defaultOpen id="pjm-sec-contacts" num={5}>
+        {contacts.length > 0 && (() => {
+          const getReview = (c: typeof contacts[0]): ContactReview => {
+            const key = `${c.company}|${c.first_name}|${c.last_name}`;
+            return contactSum.contact_reviews?.find(r => r.key === key) || { key };
+          };
+          const updateReview = (c: typeof contacts[0], patch: Partial<ContactReview>) => {
+            const key = `${c.company}|${c.first_name}|${c.last_name}`;
+            setContactSum(cs => {
+              const reviews = cs.contact_reviews || [];
+              const idx = reviews.findIndex(r => r.key === key);
+              if (idx >= 0) {
+                return { ...cs, contact_reviews: reviews.map((r, i) => i === idx ? { ...r, ...patch } : r) };
+              }
+              return { ...cs, contact_reviews: [...reviews, { key, ...patch }] };
+            });
+          };
+          return (
+            <div className="pjm-auto-block">
+              <div className="pjm-auto-block-title">
+                <span className="pjm-auto-badge">AUTO</span>
+                Project Companies & Contacts
+              </div>
+              <table className="pjm-team-table">
+                <thead><tr><th>Role</th><th>Company</th><th>Contact</th><th style={{ width: 120 }}>Rating</th><th>Notes</th></tr></thead>
+                <tbody>
+                  {contacts.map((c, i) => {
+                    const review = getReview(c);
+                    return (
+                      <tr key={i}>
+                        <td>{COMPANY_ROLE_LABELS[c.company_role] || c.company_role}</td>
+                        <td style={{ fontWeight: 500 }}>{c.company}</td>
+                        <td>{c.first_name} {c.last_name}{c.title ? `, ${c.title}` : ''}</td>
+                        <td><StarRating value={review.rating} onChange={v => updateReview(c, { rating: v as 1|2|3|4|5 })} /></td>
+                        <td><input type="text" value={review.notes || ''} placeholder="Things to remember, would work with again, issues…" onChange={e => updateReview(c, { notes: e.target.value })} style={{ width: '100%', border: 'none', background: 'transparent', fontSize: '0.8rem', outline: 'none', fontFamily: 'inherit' }} /></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
+
+        {/* Additional contacts */}
+        <div style={{ marginBottom: '1rem' }}>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#374151', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.5rem' }}>Additional Contacts</div>
+          <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
+            <thead><tr><th style={{ width: '18%' }}>Role</th><th style={{ width: '22%' }}>Name</th><th style={{ width: 120 }}>Rating</th><th>Notes</th><th style={{ width: 32 }}></th></tr></thead>
+            <tbody>
+              {(contactSum.additional_contacts || []).map((c, i) => (
+                <tr key={c.id}>
+                  <td><input type="text" value={c.role} placeholder="Role" onChange={e => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.map((r, j) => j === i ? { ...r, role: e.target.value } : r) }))} /></td>
+                  <td><input type="text" value={c.name} placeholder="Name" onChange={e => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.map((r, j) => j === i ? { ...r, name: e.target.value } : r) }))} /></td>
+                  <td><StarRating value={c.rating} onChange={v => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.map((r, j) => j === i ? { ...r, rating: v as 1|2|3|4|5 } : r) }))} /></td>
+                  <td><input type="text" value={c.notes || ''} placeholder="Things to remember, would work with again, issues…" onChange={e => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.map((r, j) => j === i ? { ...r, notes: e.target.value } : r) }))} /></td>
+                  <td><button className="pjm-btn-icon" onClick={() => setContactSum(cs => ({ ...cs, additional_contacts: cs.additional_contacts?.filter((_, j) => j !== i) }))}><TrashIcon /></button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <button className="pjm-btn-ghost" onClick={() => setContactSum(cs => ({ ...cs, additional_contacts: [...(cs.additional_contacts || []), { id: uid(), role: '', name: '' }] }))}>+ Add Contact</button>
+        </div>
+
+        <div>
+          <label className="pjm-field-label">Contact Notes</label>
+          <textarea className="pjm-textarea" rows={2} value={contactSum.notes || ''} placeholder="Relationship notes, key interactions, recommendations for future work…" onChange={e => setContactSum(cs => ({ ...cs, notes: e.target.value }))} />
+        </div>
+
+        <div className="pjm-section-actions">
+          {updateSection.isPending && updateSection.variables?.section === 'contact_summary' && <span className="pjm-saving">Saving…</span>}
+          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-contacts', 'contact_summary', contactSum)}
+            style={{ background: sectionCompletion['pjm-sec-contacts'] ? '#16a34a' : undefined }}>
+            {sectionCompletion['pjm-sec-contacts'] ? '✓ Completed' : 'Mark Complete'}
+          </button>
+        </div>
+      </Section>
+
+      {/* Meeting Notes Sections — item + explanation tables */}
+      {([
+        { key: 'uncontrollable_issues', label: 'Uncontrollable Issues',    id: 'pjm-sec-uncontrollable' },
+        { key: 'safety_discussion',     label: 'Safety',                   id: 'pjm-sec-safety' },
+        { key: 'schedule_procurement',  label: 'Schedule / Procurement',   id: 'pjm-sec-schedule' },
+        { key: 'logistics',             label: 'Logistics',                id: 'pjm-sec-logistics' },
+        { key: 'virtual_construction',  label: 'Virtual Construction',     id: 'pjm-sec-virtual' },
+        { key: 'tool_crib',             label: 'Tool Crib',                id: 'pjm-sec-tool-crib' },
+        { key: 'estimating',            label: 'Estimating',               id: 'pjm-sec-estimating' },
+        { key: 'warranty_service',      label: 'Warranty and Service',     id: 'pjm-sec-warranty' },
+        { key: 'cost_contract_review',  label: 'Cost and Contract Review', id: 'pjm-sec-cost-contract' },
+      ] as { key: keyof Pick<typeof summary, 'uncontrollable_issues' | 'safety_discussion' | 'schedule_procurement' | 'logistics' | 'virtual_construction' | 'tool_crib' | 'estimating' | 'warranty_service' | 'cost_contract_review'>; label: string; id: string }[]).map(({ key, label, id }, sIdx) => {
+        const items = (summary[key] as PostMeetingNoteItem[] | undefined) || [];
+        const addItem = () => setSummary(s => ({ ...s, [key]: [...((s[key] as PostMeetingNoteItem[]) || []), { id: uid(), item: '', explanation: '' }] }));
+        const updateItem = (i: number, field: 'item' | 'explanation', val: string) =>
+          setSummary(s => ({ ...s, [key]: ((s[key] as PostMeetingNoteItem[]) || []).map((r, j) => j === i ? { ...r, [field]: val } : r) }));
+        const removeItem = (i: number) =>
+          setSummary(s => ({ ...s, [key]: ((s[key] as PostMeetingNoteItem[]) || []).filter((_, j) => j !== i) }));
+        return (
+          <Section key={key} title={label} defaultOpen id={id} num={6 + sIdx}>
+            <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
+              <thead>
+                <tr>
+                  <th style={{ width: '30%' }}>Item</th>
+                  <th>Explanation</th>
+                  <th style={{ width: 32 }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((row, i) => (
+                  <tr key={row.id}>
+                    <td><input type="text" value={row.item} placeholder="Topic or item…" onChange={e => updateItem(i, 'item', e.target.value)} /></td>
+                    <td className="pjm-td-explanation">
+                      <textarea
+                        value={row.explanation}
+                        placeholder="Details or explanation…"
+                        rows={1}
+                        onChange={e => { updateItem(i, 'explanation', e.target.value); }}
+                        onInput={e => { const t = e.target as HTMLTextAreaElement; t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }}
+                        ref={el => { if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }}
+                      />
+                    </td>
+                    <td style={{ verticalAlign: 'top', paddingTop: '0.4rem' }}><button className="pjm-btn-icon" onClick={() => removeItem(i)}><TrashIcon /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="pjm-add-row-bar">
+              <button className="pjm-btn-ghost" onClick={addItem}>+ Add Item</button>
+            </div>
+            <div className="pjm-section-actions">
+              {updateSection.isPending && updateSection.variables?.section === 'project_summary' && <span className="pjm-saving">Saving…</span>}
+              <button className="pjm-btn-save" onClick={() => markComplete(id, 'project_summary', summary)}
+                style={{ background: sectionCompletion[id] ? '#16a34a' : undefined }}>
+                {sectionCompletion[id] ? '✓ Completed' : 'Mark Complete'}
+              </button>
+            </div>
+          </Section>
+        );
+      })}
+
+      {/* General Comments — free-text */}
+      <Section title="General Comments" defaultOpen id="pjm-sec-general" num={15}>
+        <textarea className="pjm-textarea" rows={5} value={summary.meeting_notes || ''} onChange={e => setSummary(s => ({ ...s, meeting_notes: e.target.value }))} />
+        <div className="pjm-section-actions">
+          {updateSection.isPending && updateSection.variables?.section === 'project_summary' && <span className="pjm-saving">Saving…</span>}
+          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-general', 'project_summary', summary)}
+            style={{ background: sectionCompletion['pjm-sec-general'] ? '#16a34a' : undefined }}>
+            {sectionCompletion['pjm-sec-general'] ? '✓ Completed' : 'Mark Complete'}
           </button>
         </div>
       </Section>
