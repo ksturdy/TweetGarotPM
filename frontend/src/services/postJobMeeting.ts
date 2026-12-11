@@ -324,6 +324,14 @@ export const postJobMeetingApi = {
     await api.delete(`/post-job-meeting/project/${projectId}/images/${imageId}`);
   },
 
+  async aiGenerate(projectId: number, payload: {
+    title?: string; city?: string; state?: string; market?: string;
+    contract_amount?: number | null; services_provided?: string[]; construction_type?: string[];
+  }): Promise<{ subtitle: string; executive_summary: string; challenge: string; solution: string; results: string }> {
+    const { data } = await api.post(`/post-job-meeting/project/${projectId}/ai-generate`, payload);
+    return data;
+  },
+
   async downloadPdf(projectId: number, projectName?: string): Promise<void> {
     const response = await api.get(`/post-job-meeting/project/${projectId}/pdf-download`, {
       responseType: 'blob',

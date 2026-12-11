@@ -162,6 +162,38 @@ const PostJobMeetingPage: React.FC = () => {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['post-job-meeting', pid] }),
   });
 
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiConfirmOpen, setAiConfirmOpen] = useState(false);
+  const handleAiGenerate = () => setAiConfirmOpen(true);
+  const handleAiConfirm = async () => {
+    setAiConfirmOpen(false);
+    setAiLoading(true);
+    try {
+      const result = await postJobMeetingApi.aiGenerate(pid, {
+        title: caseStudy.title || project?.name,
+        city: contract?.ship_city || project?.ship_city,
+        state: contract?.ship_state || project?.ship_state,
+        market: caseStudy.market || project?.market,
+        contract_amount: contract?.contract_amount,
+        services_provided: caseStudy.services_provided,
+        construction_type: caseStudy.construction_type,
+      });
+      setCaseStudy(c => ({
+        ...c,
+        subtitle: result.subtitle || c.subtitle,
+        executive_summary: result.executive_summary,
+        challenge: result.challenge,
+        solution: result.solution,
+        results: result.results,
+      }));
+    } catch (e: any) {
+      console.error('AI generate failed', e);
+      alert('AI generation failed: ' + (e?.response?.data?.error || e?.message || 'Unknown error'));
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
   const [pdfLoading, setPdfLoading] = useState(false);
   const handlePdf = async () => {
     setPdfLoading(true);
@@ -324,6 +356,72 @@ const PostJobMeetingPage: React.FC = () => {
 
   return (
     <div className="pjm-page">
+      {aiConfirmOpen && (
+        <div className="pjm-ai-confirm-overlay" onClick={() => setAiConfirmOpen(false)}>
+          <div className="pjm-ai-confirm" onClick={e => e.stopPropagation()}>
+            {/* Header */}
+            <div className="pjm-ai-confirm-header">
+              <div className="pjm-ai-confirm-icon">
+                <svg viewBox="0 0 24 24" fill="currentColor" style={{ width: 20, height: 20 }}>
+                  <path d="M12 2L9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2z"/>
+                </svg>
+              </div>
+              <div>
+                <div className="pjm-ai-confirm-title">Titan AI Generate</div>
+                <div className="pjm-ai-confirm-subtitle">Case Study — Story Section</div>
+              </div>
+              <button className="pjm-ai-confirm-close" onClick={() => setAiConfirmOpen(false)}>✕</button>
+            </div>
+            {/* Body */}
+            <div className="pjm-ai-confirm-body">
+              <p>Titan will analyze this project and generate content for:</p>
+              <ul className="pjm-ai-confirm-list">
+                {['Subtitle', 'Executive Summary', 'Challenge', 'Solution', 'Results'].map(s => (
+                  <li key={s}>
+                    <span className="pjm-ai-confirm-check">✓</span>
+                    {s}
+                  </li>
+                ))}
+              </ul>
+              <div className="pjm-ai-confirm-warning">
+                <svg viewBox="0 0 24 24" fill="currentColor" style={{ width: 15, height: 15, flexShrink: 0, marginTop: 1 }}>
+                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+                </svg>
+                Any existing content in these fields will be overwritten.
+              </div>
+            </div>
+            {/* Footer */}
+            <div className="pjm-ai-confirm-footer">
+              <button className="pjm-ai-confirm-cancel" onClick={() => setAiConfirmOpen(false)}>Cancel</button>
+              <button className="pjm-ai-confirm-go" onClick={handleAiConfirm}>
+                <svg viewBox="0 0 24 24" fill="currentColor" style={{ width: 14, height: 14 }}>
+                  <path d="M12 2L9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2z"/>
+                </svg>
+                Generate with Titan AI
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {aiLoading && (
+        <div className="pjm-ai-overlay">
+          <div className="pjm-ai-overlay-inner">
+            <div className="pjm-ai-spinner">
+              <div className="pjm-ai-ring" /><div className="pjm-ai-ring" /><div className="pjm-ai-ring" />
+              <span className="pjm-ai-t">T</span>
+            </div>
+            <h3>Titan is Working…</h3>
+            <div className="pjm-ai-msgs">
+              <p className="pjm-ai-msg">Analyzing the project scope…</p>
+              <p className="pjm-ai-msg">Crafting the mechanical story…</p>
+              <p className="pjm-ai-msg">Writing the executive summary…</p>
+              <p className="pjm-ai-msg">Describing challenge and solution…</p>
+              <p className="pjm-ai-msg">Finalizing results narrative…</p>
+            </div>
+            <div className="pjm-ai-progress"><div className="pjm-ai-progress-fill" /></div>
+          </div>
+        </div>
+      )}
       {/* ── Header ── */}
       <div className="pjm-header">
         <div className="pjm-title-block">
@@ -481,7 +579,27 @@ const PostJobMeetingPage: React.FC = () => {
 
         {/* Case Study — Story */}
         <div style={{ marginBottom: '1rem' }}>
-          <div style={groupLabelStyle}>Story</div>
+          <div style={{ ...groupLabelStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span>Story</span>
+            <button
+              onClick={handleAiGenerate}
+              disabled={aiLoading}
+              style={{
+                display: 'flex', alignItems: 'center', gap: '0.4rem',
+                background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
+                color: '#fff', border: 'none', borderRadius: 6,
+                padding: '0.35rem 0.85rem', fontSize: '0.78rem', fontWeight: 700,
+                cursor: 'pointer',
+                boxShadow: '0 2px 8px rgba(124,58,237,0.35)',
+                transition: 'all 0.15s',
+              }}
+            >
+              <svg style={{ width: 13, height: 13 }} viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2L9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2z"/>
+              </svg>
+              Titan AI Generate
+            </button>
+          </div>
           <div className="pjm-two-col" style={{ marginBottom: '0.75rem' }}>
             <div>
               <label className="pjm-field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -498,10 +616,8 @@ const PostJobMeetingPage: React.FC = () => {
               <input className="pjm-input" value={caseStudy.subtitle || ''} placeholder="e.g. 48,000 SF Cleanroom Mechanical Package" onChange={e => setCaseStudy(c => ({ ...c, subtitle: e.target.value }))} />
             </div>
           </div>
-          <div>
-            <label className="pjm-field-label">Executive Summary</label>
-            <textarea className="pjm-textarea" rows={2} value={caseStudy.executive_summary || ''} placeholder="2-3 sentence overview for the reader…" onChange={e => setCaseStudy(c => ({ ...c, executive_summary: e.target.value }))} />
-          </div>
+          <label className="pjm-field-label">Executive Summary</label>
+          <textarea className="pjm-textarea" rows={2} value={caseStudy.executive_summary || ''} placeholder="2-3 sentence overview for the reader…" onChange={e => setCaseStudy(c => ({ ...c, executive_summary: e.target.value }))} />
         </div>
 
         {/* Case Study — Content */}

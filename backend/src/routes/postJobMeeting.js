@@ -8,6 +8,7 @@ const { fetchLogoBase64 } = require('../utils/logoFetcher');
 const { generatePostJobMeetingPdfBuffer } = require('../utils/postJobMeetingPdfBuffer');
 const { createUploadMiddleware } = require('../middleware/uploadHandler');
 const { getFileInfo, deleteFile, getFileUrl } = require('../utils/fileStorage');
+const Anthropic = require('@anthropic-ai/sdk');
 
 const pjmImageUpload = createUploadMiddleware({
   destination: 'uploads/post-job-meeting',
@@ -214,6 +215,74 @@ router.get('/project/:projectId/snapshot', verifyProject, async (req, res, next)
       team: teamResult.rows,
       contacts: contactResult.rows,
       gainFadeNotes,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/post-job-meeting/project/:projectId/ai-generate
+// Generate case study narrative fields using Claude
+router.post('/project/:projectId/ai-generate', verifyProject, async (req, res, next) => {
+  try {
+    const proj = req.project;
+    const { title, city, state, market, contract_amount, services_provided, construction_type } = req.body;
+
+    const projectName = title || proj.name || 'Unknown Project';
+    const location = [city, state].filter(Boolean).join(', ') || 'Wisconsin';
+    const marketSector = market || proj.market || 'Commercial';
+    const contractAmt = contract_amount
+      ? `$${Number(contract_amount).toLocaleString('en-US', { maximumFractionDigits: 0 })}`
+      : null;
+    const servicesList = (services_provided || []).join(', ');
+    const constructionList = (construction_type || []).join(', ');
+
+    const contextLines = [
+      `Project Name: ${projectName}`,
+      `Location: ${location}`,
+      `Market Sector: ${marketSector}`,
+      contractAmt ? `Contract Value: ${contractAmt}` : null,
+      servicesList ? `Services Provided: ${servicesList}` : null,
+      constructionList ? `Construction Type: ${constructionList}` : null,
+    ].filter(Boolean).join('\n');
+
+    const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+
+    const response = await anthropic.messages.create({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 1200,
+      system: `You are a marketing writer for Tweet Garot Mechanical, a commercial and industrial mechanical contractor based in Wisconsin. Tweet Garot specializes in HVAC, plumbing, industrial piping, process piping, industrial sheet metal, building automation, and mechanical system installation. You write concise, professional project case study content for their portfolio. Write from the perspective of a skilled mechanical contractor who delivered complex MEP scopes. Keep language confident, specific, and results-oriented. Never use generic filler. Do not mention Tweet Garot by name — use "our team" or "we."`,
+      messages: [{
+        role: 'user',
+        content: `Generate case study narrative content for the following mechanical contracting project. Return ONLY valid JSON with these five keys: "subtitle", "executive_summary", "challenge", "solution", "results". Each value should be 2-4 sentences except "subtitle" which should be a single punchy descriptive phrase (e.g. "48,000 SF Cleanroom HVAC & Piping Package"). Be specific to mechanical contracting work — reference systems, coordination, prefabrication, shutdowns, tight timelines, or technical complexity where appropriate.
+
+Project details:
+${contextLines}
+
+Return JSON only, no markdown, no extra text.`
+      }]
+    });
+
+    const textBlock = response.content.find(b => b.type === 'text');
+    if (!textBlock) {
+      console.error('[AI Generate] Unexpected response structure:', JSON.stringify(response.content));
+      return res.status(500).json({ error: 'AI returned no text content' });
+    }
+    const raw = textBlock.text.trim();
+    let parsed;
+    try {
+      const jsonMatch = raw.match(/\{[\s\S]*\}/);
+      parsed = JSON.parse(jsonMatch ? jsonMatch[0] : raw);
+    } catch {
+      return res.status(500).json({ error: 'AI returned unparseable response', raw });
+    }
+
+    res.json({
+      subtitle: parsed.subtitle || '',
+      executive_summary: parsed.executive_summary || '',
+      challenge: parsed.challenge || '',
+      solution: parsed.solution || '',
+      results: parsed.results || '',
     });
   } catch (err) {
     next(err);
