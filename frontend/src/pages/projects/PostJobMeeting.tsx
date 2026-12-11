@@ -491,18 +491,18 @@ const PostJobMeetingPage: React.FC = () => {
           { num: 1,  id: 'pjm-sec-overview',       label: 'Project Overview',       done: !!sc['pjm-sec-overview'] },
           { num: 2,  id: 'pjm-sec-team',            label: 'Team Performance',       done: !!sc['pjm-sec-team'] },
           { num: 3,  id: 'pjm-sec-contacts',        label: 'Project Contacts',       done: !!sc['pjm-sec-contacts'] },
-          { num: 4,  id: 'pjm-sec-financials',      label: 'Financial Summary',      done: !!sc['pjm-sec-financials'] },
-          { num: 5,  id: 'pjm-sec-gain-fade',       label: 'Gain / Fade',            done: !!sc['pjm-sec-gain-fade'] },
-          { num: 6,  id: 'pjm-sec-uncontrollable',  label: 'Uncontrollable Issues',  done: !!sc['pjm-sec-uncontrollable'] },
-          { num: 7,  id: 'pjm-sec-safety',          label: 'Safety',                 done: !!sc['pjm-sec-safety'] },
-          { num: 8,  id: 'pjm-sec-schedule',        label: 'Schedule / Proc.',       done: !!sc['pjm-sec-schedule'] },
-          { num: 9,  id: 'pjm-sec-logistics',       label: 'Logistics',              done: !!sc['pjm-sec-logistics'] },
-          { num: 10, id: 'pjm-sec-virtual',         label: 'Virtual Construction',   done: !!sc['pjm-sec-virtual'] },
-          { num: 11, id: 'pjm-sec-tool-crib',       label: 'Tool Crib',              done: !!sc['pjm-sec-tool-crib'] },
-          { num: 12, id: 'pjm-sec-estimating',      label: 'Estimating',             done: !!sc['pjm-sec-estimating'] },
-          { num: 13, id: 'pjm-sec-warranty',        label: 'Warranty & Service',     done: !!sc['pjm-sec-warranty'] },
-          { num: 14, id: 'pjm-sec-cost-contract',   label: 'Cost & Contract',        done: !!sc['pjm-sec-cost-contract'] },
-          { num: 15, id: 'pjm-sec-general',         label: 'General Comments',       done: !!sc['pjm-sec-general'] },
+          { num: 4,  id: 'pjm-sec-uncontrollable',  label: 'Uncontrollable Issues',  done: !!sc['pjm-sec-uncontrollable'] },
+          { num: 5,  id: 'pjm-sec-safety',          label: 'Safety',                 done: !!sc['pjm-sec-safety'] },
+          { num: 6,  id: 'pjm-sec-schedule',        label: 'Schedule / Proc.',       done: !!sc['pjm-sec-schedule'] },
+          { num: 7,  id: 'pjm-sec-logistics',       label: 'Logistics',              done: !!sc['pjm-sec-logistics'] },
+          { num: 8,  id: 'pjm-sec-virtual',         label: 'Virtual Construction',   done: !!sc['pjm-sec-virtual'] },
+          { num: 9,  id: 'pjm-sec-tool-crib',       label: 'Tool Crib',              done: !!sc['pjm-sec-tool-crib'] },
+          { num: 10, id: 'pjm-sec-estimating',      label: 'Estimating',             done: !!sc['pjm-sec-estimating'] },
+          { num: 11, id: 'pjm-sec-warranty',        label: 'Warranty & Service',     done: !!sc['pjm-sec-warranty'] },
+          { num: 12, id: 'pjm-sec-cost-contract',   label: 'Cost & Contract',        done: !!sc['pjm-sec-cost-contract'] },
+          { num: 13, id: 'pjm-sec-general',         label: 'General Comments',       done: !!sc['pjm-sec-general'] },
+          { num: 14, id: 'pjm-sec-financials',      label: 'Financial Summary',      done: !!sc['pjm-sec-financials'] },
+          { num: 15, id: 'pjm-sec-gain-fade',       label: 'Gain / Fade',            done: !!sc['pjm-sec-gain-fade'] },
           { num: 16, id: 'pjm-sec-risk',            label: 'Risk Outcomes',          done: !!sc['pjm-sec-risk'] },
           { num: 17, id: 'pjm-sec-lessons',         label: 'Lessons Learned',        done: !!sc['pjm-sec-lessons'] },
         ];
@@ -1002,8 +1002,81 @@ const PostJobMeetingPage: React.FC = () => {
         </div>
       </Section>
 
+      {/* Meeting Notes Sections — item + explanation tables */}
+      {([
+        { key: 'uncontrollable_issues', label: 'Uncontrollable Issues',    id: 'pjm-sec-uncontrollable' },
+        { key: 'safety_discussion',     label: 'Safety',                   id: 'pjm-sec-safety' },
+        { key: 'schedule_procurement',  label: 'Schedule / Procurement',   id: 'pjm-sec-schedule' },
+        { key: 'logistics',             label: 'Logistics',                id: 'pjm-sec-logistics' },
+        { key: 'virtual_construction',  label: 'Virtual Construction',     id: 'pjm-sec-virtual' },
+        { key: 'tool_crib',             label: 'Tool Crib',                id: 'pjm-sec-tool-crib' },
+        { key: 'estimating',            label: 'Estimating',               id: 'pjm-sec-estimating' },
+        { key: 'warranty_service',      label: 'Warranty and Service',     id: 'pjm-sec-warranty' },
+        { key: 'cost_contract_review',  label: 'Cost and Contract Review', id: 'pjm-sec-cost-contract' },
+      ] as { key: keyof Pick<typeof summary, 'uncontrollable_issues' | 'safety_discussion' | 'schedule_procurement' | 'logistics' | 'virtual_construction' | 'tool_crib' | 'estimating' | 'warranty_service' | 'cost_contract_review'>; label: string; id: string }[]).map(({ key, label, id }, sIdx) => {
+        const items = (summary[key] as PostMeetingNoteItem[] | undefined) || [];
+        const addItem = () => setSummary(s => ({ ...s, [key]: [...((s[key] as PostMeetingNoteItem[]) || []), { id: uid(), item: '', explanation: '' }] }));
+        const updateItem = (i: number, field: 'item' | 'explanation', val: string) =>
+          setSummary(s => ({ ...s, [key]: ((s[key] as PostMeetingNoteItem[]) || []).map((r, j) => j === i ? { ...r, [field]: val } : r) }));
+        const removeItem = (i: number) =>
+          setSummary(s => ({ ...s, [key]: ((s[key] as PostMeetingNoteItem[]) || []).filter((_, j) => j !== i) }));
+        return (
+          <Section key={key} title={label} defaultOpen id={id} num={4 + sIdx}>
+            <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
+              <thead>
+                <tr>
+                  <th style={{ width: '30%' }}>Item</th>
+                  <th>Explanation</th>
+                  <th style={{ width: 32 }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((row, i) => (
+                  <tr key={row.id}>
+                    <td><input type="text" value={row.item} placeholder="Topic or item…" onChange={e => updateItem(i, 'item', e.target.value)} /></td>
+                    <td className="pjm-td-explanation">
+                      <textarea
+                        value={row.explanation}
+                        placeholder="Details or explanation…"
+                        rows={1}
+                        onChange={e => { updateItem(i, 'explanation', e.target.value); }}
+                        onInput={e => { const t = e.target as HTMLTextAreaElement; t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }}
+                        ref={el => { if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }}
+                      />
+                    </td>
+                    <td style={{ verticalAlign: 'top', paddingTop: '0.4rem' }}><button className="pjm-btn-icon" onClick={() => removeItem(i)}><TrashIcon /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="pjm-add-row-bar">
+              <button className="pjm-btn-ghost" onClick={addItem}>+ Add Item</button>
+            </div>
+            <div className="pjm-section-actions">
+              {updateSection.isPending && updateSection.variables?.section === 'project_summary' && <span className="pjm-saving">Saving…</span>}
+              <button className="pjm-btn-save" onClick={() => markComplete(id, 'project_summary', summary)}
+                style={{ background: sectionCompletion[id] ? '#16a34a' : undefined }}>
+                {sectionCompletion[id] ? '✓ Completed' : 'Mark Complete'}
+              </button>
+            </div>
+          </Section>
+        );
+      })}
+
+      {/* General Comments — free-text */}
+      <Section title="General Comments" defaultOpen id="pjm-sec-general" num={13}>
+        <textarea className="pjm-textarea" rows={5} value={summary.meeting_notes || ''} onChange={e => setSummary(s => ({ ...s, meeting_notes: e.target.value }))} />
+        <div className="pjm-section-actions">
+          {updateSection.isPending && updateSection.variables?.section === 'project_summary' && <span className="pjm-saving">Saving…</span>}
+          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-general', 'project_summary', summary)}
+            style={{ background: sectionCompletion['pjm-sec-general'] ? '#16a34a' : undefined }}>
+            {sectionCompletion['pjm-sec-general'] ? '✓ Completed' : 'Mark Complete'}
+          </button>
+        </div>
+      </Section>
+
       {/* Financial Summary */}
-      <Section title="Financial Summary" sub="Contract value, earned revenue, and cost breakdown" defaultOpen id="pjm-sec-financials" num={4}>
+      <Section title="Financial Summary" sub="Contract value, earned revenue, and cost breakdown" defaultOpen id="pjm-sec-financials" num={14}>
         {/* Gain/Fade banner */}
         {gainFadePct != null && (
           <div className={`pjm-gain-banner ${gainBannerClass}`}>
@@ -1272,7 +1345,7 @@ const PostJobMeetingPage: React.FC = () => {
       </Section>
 
       {/* Gain / Fade Detail */}
-      <Section title="Gain / Fade Detail" sub="Category-level gain and fade breakdown" defaultOpen id="pjm-sec-gain-fade" num={5}>
+      <Section title="Gain / Fade Detail" sub="Category-level gain and fade breakdown" defaultOpen id="pjm-sec-gain-fade" num={15}>
         {gainFadePct != null && (
           <div className={`pjm-gain-banner ${gainBannerClass}`} style={{ marginBottom: '1rem' }}>
             <div className="pjm-gain-item">
@@ -1347,79 +1420,6 @@ const PostJobMeetingPage: React.FC = () => {
           <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-gain-fade', 'gain_fade', gainFade)}
             style={{ background: sectionCompletion['pjm-sec-gain-fade'] ? '#16a34a' : undefined }}>
             {sectionCompletion['pjm-sec-gain-fade'] ? '✓ Completed' : 'Mark Complete'}
-          </button>
-        </div>
-      </Section>
-
-      {/* Meeting Notes Sections — item + explanation tables */}
-      {([
-        { key: 'uncontrollable_issues', label: 'Uncontrollable Issues',    id: 'pjm-sec-uncontrollable' },
-        { key: 'safety_discussion',     label: 'Safety',                   id: 'pjm-sec-safety' },
-        { key: 'schedule_procurement',  label: 'Schedule / Procurement',   id: 'pjm-sec-schedule' },
-        { key: 'logistics',             label: 'Logistics',                id: 'pjm-sec-logistics' },
-        { key: 'virtual_construction',  label: 'Virtual Construction',     id: 'pjm-sec-virtual' },
-        { key: 'tool_crib',             label: 'Tool Crib',                id: 'pjm-sec-tool-crib' },
-        { key: 'estimating',            label: 'Estimating',               id: 'pjm-sec-estimating' },
-        { key: 'warranty_service',      label: 'Warranty and Service',     id: 'pjm-sec-warranty' },
-        { key: 'cost_contract_review',  label: 'Cost and Contract Review', id: 'pjm-sec-cost-contract' },
-      ] as { key: keyof Pick<typeof summary, 'uncontrollable_issues' | 'safety_discussion' | 'schedule_procurement' | 'logistics' | 'virtual_construction' | 'tool_crib' | 'estimating' | 'warranty_service' | 'cost_contract_review'>; label: string; id: string }[]).map(({ key, label, id }, sIdx) => {
-        const items = (summary[key] as PostMeetingNoteItem[] | undefined) || [];
-        const addItem = () => setSummary(s => ({ ...s, [key]: [...((s[key] as PostMeetingNoteItem[]) || []), { id: uid(), item: '', explanation: '' }] }));
-        const updateItem = (i: number, field: 'item' | 'explanation', val: string) =>
-          setSummary(s => ({ ...s, [key]: ((s[key] as PostMeetingNoteItem[]) || []).map((r, j) => j === i ? { ...r, [field]: val } : r) }));
-        const removeItem = (i: number) =>
-          setSummary(s => ({ ...s, [key]: ((s[key] as PostMeetingNoteItem[]) || []).filter((_, j) => j !== i) }));
-        return (
-          <Section key={key} title={label} defaultOpen id={id} num={6 + sIdx}>
-            <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
-              <thead>
-                <tr>
-                  <th style={{ width: '30%' }}>Item</th>
-                  <th>Explanation</th>
-                  <th style={{ width: 32 }}></th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((row, i) => (
-                  <tr key={row.id}>
-                    <td><input type="text" value={row.item} placeholder="Topic or item…" onChange={e => updateItem(i, 'item', e.target.value)} /></td>
-                    <td className="pjm-td-explanation">
-                      <textarea
-                        value={row.explanation}
-                        placeholder="Details or explanation…"
-                        rows={1}
-                        onChange={e => { updateItem(i, 'explanation', e.target.value); }}
-                        onInput={e => { const t = e.target as HTMLTextAreaElement; t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }}
-                        ref={el => { if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }}
-                      />
-                    </td>
-                    <td style={{ verticalAlign: 'top', paddingTop: '0.4rem' }}><button className="pjm-btn-icon" onClick={() => removeItem(i)}><TrashIcon /></button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="pjm-add-row-bar">
-              <button className="pjm-btn-ghost" onClick={addItem}>+ Add Item</button>
-            </div>
-            <div className="pjm-section-actions">
-              {updateSection.isPending && updateSection.variables?.section === 'project_summary' && <span className="pjm-saving">Saving…</span>}
-              <button className="pjm-btn-save" onClick={() => markComplete(id, 'project_summary', summary)}
-                style={{ background: sectionCompletion[id] ? '#16a34a' : undefined }}>
-                {sectionCompletion[id] ? '✓ Completed' : 'Mark Complete'}
-              </button>
-            </div>
-          </Section>
-        );
-      })}
-
-      {/* General Comments — free-text */}
-      <Section title="General Comments" defaultOpen id="pjm-sec-general" num={15}>
-        <textarea className="pjm-textarea" rows={5} value={summary.meeting_notes || ''} onChange={e => setSummary(s => ({ ...s, meeting_notes: e.target.value }))} />
-        <div className="pjm-section-actions">
-          {updateSection.isPending && updateSection.variables?.section === 'project_summary' && <span className="pjm-saving">Saving…</span>}
-          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-general', 'project_summary', summary)}
-            style={{ background: sectionCompletion['pjm-sec-general'] ? '#16a34a' : undefined }}>
-            {sectionCompletion['pjm-sec-general'] ? '✓ Completed' : 'Mark Complete'}
           </button>
         </div>
       </Section>
