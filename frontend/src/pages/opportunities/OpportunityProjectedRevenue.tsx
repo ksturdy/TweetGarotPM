@@ -257,28 +257,6 @@ const OpportunityProjectedRevenue: React.FC = () => {
     setIsModalOpen(false);
   }, []);
 
-  // Auto-save stale auto-pushed dates back to estimated_start_date so the modal stays in sync.
-  // Once saved the date is in the future, so isStaleDate becomes false and this won't re-fire.
-  useEffect(() => {
-    if (!projections.length) return;
-    projections.forEach(p => {
-      if (!p.isStaleDate) return;
-      if (staleDatesSavedRef.current.has(p.opportunity.id)) return;
-      staleDatesSavedRef.current.add(p.opportunity.id);
-      const newStart = format(p.projectedStart, 'yyyy-MM-dd');
-      const newEnd = format(addMonths(p.projectedStart, p.workDurationMonths), 'yyyy-MM-dd');
-      opportunitiesService.update(p.opportunity.id, {
-        estimated_start_date: newStart,
-        estimated_end_date: newEnd,
-      }).then(() => {
-        queryClient.invalidateQueries({ queryKey: ['opportunities'] });
-      }).catch(err => {
-        staleDatesSavedRef.current.delete(p.opportunity.id);
-        console.error('Failed to auto-save stale date push:', err);
-      });
-    });
-  }, [projections, queryClient]);
-
   // Filter options
   const filterOptions = useMemo(() => {
     if (!opportunities) return { markets: [], assignees: [] };
@@ -492,6 +470,28 @@ const OpportunityProjectedRevenue: React.FC = () => {
 
     return results;
   }, [opportunities, marketFilter, assignedFilter, stageFilter, searchFilter, locationGroupFilter, adjustedStartDates, adjustedDurationMonths, selectedContours, pursuitRules, workDurationRules, sortColumn, sortDirection, excludedStageNames]);
+
+  // Auto-save stale auto-pushed dates back to estimated_start_date so the modal stays in sync.
+  // Once saved the date is in the future, so isStaleDate becomes false and this won't re-fire.
+  useEffect(() => {
+    if (!projections.length) return;
+    projections.forEach(p => {
+      if (!p.isStaleDate) return;
+      if (staleDatesSavedRef.current.has(p.opportunity.id)) return;
+      staleDatesSavedRef.current.add(p.opportunity.id);
+      const newStart = format(p.projectedStart, 'yyyy-MM-dd');
+      const newEnd = format(addMonths(p.projectedStart, p.workDurationMonths), 'yyyy-MM-dd');
+      opportunitiesService.update(p.opportunity.id, {
+        estimated_start_date: newStart,
+        estimated_end_date: newEnd,
+      }).then(() => {
+        queryClient.invalidateQueries({ queryKey: ['opportunities'] });
+      }).catch(err => {
+        staleDatesSavedRef.current.delete(p.opportunity.id);
+        console.error('Failed to auto-save stale date push:', err);
+      });
+    });
+  }, [projections, queryClient]);
 
   // Column totals
   const columnTotals = useMemo(() => {
