@@ -274,6 +274,9 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
   .meta-label { font-weight: 600; color: #374151; min-width: 100px; }
   .meta-value { color: #111; }
   .tab-label { font-size: 10px; font-weight: 700; color: #1e3a5f; border-bottom: 2px solid #f97316; padding-bottom: 3px; margin: 10px 0 6px; text-transform: uppercase; }
+  .section-divider { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; }
+  .section-divider .num { width: 22px; height: 22px; border-radius: 50%; background: #1e3a5f; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .section-divider .divider-label { font-size: 11px; font-weight: 700; color: #1e3a5f; text-transform: uppercase; letter-spacing: 0.06em; flex: 1; border-bottom: 2px solid #f97316; padding-bottom: 3px; }
   .group-label { font-size: 9px; font-weight: 700; color: #374151; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; margin-top: 2px; }
 </style>
 </head>
@@ -298,20 +301,29 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
   <div class="kpi"><div class="label">Status</div><div class="value" style="font-size:11px;text-transform:capitalize">${esc(meeting.status || 'draft')}</div></div>
 </div>
 
-<!-- ═══════ TAB 1: POST-PROJECT INFORMATION ═══════ -->
-<div class="tab-label">Tab 1 — Post-Project Information</div>
+<!-- ═══════ SECTION 1: POST-PROJECT INFORMATION ═══════ -->
+<div class="section-divider"><div class="num">1</div><div class="divider-label">Post-Project Information</div></div>
 
-<!-- Case Study -->
+<!-- Project Overview -->
 ${(caseStudy.title || caseStudy.challenge || caseStudy.solution || caseStudy.results || pjmImages.length) ? `
 <div class="section">
-  <div class="section-header">Case Study</div>
+  <div class="section-header">Project Overview</div>
   <div class="section-body">
 
     ${caseStudy.title || caseStudy.subtitle || caseStudy.executive_summary ? `
-    <div style="margin-bottom:10px">
+    <div style="margin-bottom:${pjmImages.length ? '10px' : '10px'}">
       ${caseStudy.title ? `<div style="font-size:14px;font-weight:700;color:#1e3a5f;margin-bottom:2px">${esc(caseStudy.title)}</div>` : ''}
       ${caseStudy.subtitle ? `<div style="font-size:11px;color:#6b7280;margin-bottom:6px">${esc(caseStudy.subtitle)}</div>` : ''}
       ${caseStudy.executive_summary ? `<div style="font-size:9px;color:#374151;line-height:1.5">${esc(caseStudy.executive_summary)}</div>` : ''}
+    </div>` : ''}
+
+    ${pjmImages.length ? `
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">
+      ${pjmImages.slice(0, 6).map(img => `
+      <div style="break-inside:avoid">
+        <img src="${img.image_url || img.file_path}" style="width:100%;height:120px;object-fit:cover;border-radius:4px;display:block" alt="${esc(img.caption || img.file_name)}">
+        ${img.caption ? `<div style="font-size:8px;color:#6b7280;margin-top:2px;text-align:center">${esc(img.caption)}</div>` : ''}
+      </div>`).join('')}
     </div>` : ''}
 
     ${caseStudy.challenge || caseStudy.solution || caseStudy.results ? `
@@ -341,22 +353,12 @@ ${(caseStudy.title || caseStudy.challenge || caseStudy.solution || caseStudy.res
       ${caseStudy.quality_score ? `<div class="kpi" style="text-align:center;flex:1"><div class="label">Quality Score</div><div class="value" style="font-size:12px">${esc(caseStudy.quality_score)}%</div></div>` : ''}
     </div>` : ''}
 
-    ${pjmImages.length ? `
-    <div class="group-label" style="margin-bottom:6px">Project Images</div>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
-      ${pjmImages.slice(0, 6).map(img => `
-      <div style="break-inside:avoid">
-        <img src="${img.image_url || img.file_path}" style="width:100%;height:120px;object-fit:cover;border-radius:4px;display:block" alt="${esc(img.caption || img.file_name)}">
-        ${img.caption ? `<div style="font-size:8px;color:#6b7280;margin-top:2px;text-align:center">${esc(img.caption)}</div>` : ''}
-      </div>`).join('')}
-    </div>` : ''}
-
   </div>
 </div>` : ''}
 
 <!-- Project Summary -->
 <div class="section">
-  <div class="section-header">Project Overview</div>
+  <div class="section-header">Project Summary</div>
   <div class="section-body">
     <div class="meta-grid" style="margin-bottom:${summary.meeting_notes ? '8px' : '0'}">
       ${summary.overall_rating != null ? `<div class="meta-item"><span class="meta-label">Overall Rating:</span><span class="meta-value">${stars(summary.overall_rating)}</span></div>` : ''}
@@ -397,8 +399,8 @@ ${(caseStudy.title || caseStudy.challenge || caseStudy.solution || caseStudy.res
   </div>
 </div>
 
-<!-- ═══════ TAB 2: POST-FINANCIAL ═══════ -->
-<div class="tab-label">Tab 2 — Post-Financial</div>
+<!-- ═══════ SECTION 2: POST-FINANCIAL ═══════ -->
+<div class="section-divider"><div class="num">2</div><div class="divider-label">Post-Financial</div></div>
 
 <!-- Gain/Fade Banner -->
 ${gfPct != null ? `
@@ -481,8 +483,8 @@ ${gfPct != null ? `
   </div>
 </div>
 
-<!-- ═══════ TAB 3: LESSONS LEARNED ═══════ -->
-<div class="tab-label">Tab 3 — Lessons Learned</div>
+<!-- ═══════ SECTION 3: LESSONS LEARNED ═══════ -->
+<div class="section-divider"><div class="num">3</div><div class="divider-label">Lessons Learned</div></div>
 
 <!-- Risk Outcomes -->
 <div class="section">
