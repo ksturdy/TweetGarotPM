@@ -282,94 +282,77 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
 </head>
 <body>
 
-<!-- Header -->
-<div class="page-header">
-  <div>
-    <div class="title">Post Job Meeting</div>
-    <div class="subtitle">${esc(project.name || '')}${project.number ? ` &bull; #${esc(project.number)}` : ''}</div>
-  </div>
-  <div>${logoImg}</div>
-</div>
+<!-- ═══════════════════════════════════════════════════════════
+     COVER PAGE
+     ═══════════════════════════════════════════════════════════ -->
+<div style="page-break-after:always;min-height:9.5in;display:flex;flex-direction:column">
 
-<!-- Cover KPIs -->
-<div class="kpi-row">
-  <div class="kpi"><div class="label">Meeting Date</div><div class="value" style="font-size:11px">${fmtDate(meeting.meeting_date)}</div></div>
-  <div class="kpi"><div class="label">Contract Value</div><div class="value">${fmt$(contract?.contract_amount)}</div></div>
-  <div class="kpi"><div class="label">Earned Revenue</div><div class="value">${fmt$(contract?.earned_revenue)}</div></div>
-  <div class="kpi"><div class="label">Final GP%</div><div class="value">${contract?.gross_profit_percent != null ? (parseFloat(contract.gross_profit_percent) * 100).toFixed(1) + '%' : '—'}</div></div>
-  <div class="kpi"><div class="label">Start → End</div><div class="value" style="font-size:9px">${fmtDate(project.start_date)} → ${fmtDate(project.end_date)}</div></div>
-  <div class="kpi"><div class="label">Status</div><div class="value" style="font-size:11px;text-transform:capitalize">${esc(meeting.status || 'draft')}</div></div>
-</div>
-
-<!-- ═══════ SECTION 1: POST-PROJECT INFORMATION ═══════ -->
-<div class="section-divider"><div class="num">1</div><div class="divider-label">Post-Project Information</div></div>
-
-<!-- Project Overview -->
-${(caseStudy.title || caseStudy.challenge || caseStudy.solution || caseStudy.results || pjmImages.length) ? `
-<div class="section">
-  <div class="section-header">Project Overview</div>
-  <div class="section-body">
-
-    ${caseStudy.title || caseStudy.subtitle || caseStudy.executive_summary ? `
-    <div style="margin-bottom:${pjmImages.length ? '10px' : '10px'}">
-      ${caseStudy.title ? `<div style="font-size:14px;font-weight:700;color:#1e3a5f;margin-bottom:2px">${esc(caseStudy.title)}</div>` : ''}
-      ${caseStudy.subtitle ? `<div style="font-size:11px;color:#6b7280;margin-bottom:6px">${esc(caseStudy.subtitle)}</div>` : ''}
-      ${caseStudy.executive_summary ? `<div style="font-size:9px;color:#374151;line-height:1.5">${esc(caseStudy.executive_summary)}</div>` : ''}
-    </div>` : ''}
-
-    ${pjmImages.length ? `
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">
-      ${pjmImages.slice(0, 6).map(img => `
-      <div style="break-inside:avoid">
-        <img src="${img.image_url || img.file_path}" style="width:100%;height:120px;object-fit:cover;border-radius:4px;display:block" alt="${esc(img.caption || img.file_name)}">
-        ${img.caption ? `<div style="font-size:8px;color:#6b7280;margin-top:2px;text-align:center">${esc(img.caption)}</div>` : ''}
-      </div>`).join('')}
-    </div>` : ''}
-
-    ${caseStudy.challenge || caseStudy.solution || caseStudy.results ? `
-    <table style="margin-bottom:10px">
-      <thead><tr><th style="width:33%">Challenge</th><th style="width:33%">Solution</th><th>Results</th></tr></thead>
-      <tbody>
-        <tr style="vertical-align:top">
-          <td style="line-height:1.5">${esc(caseStudy.challenge || '—')}</td>
-          <td style="line-height:1.5">${esc(caseStudy.solution || '—')}</td>
-          <td style="line-height:1.5">${esc(caseStudy.results || '—')}</td>
-        </tr>
-      </tbody>
-    </table>` : ''}
-
-    ${caseStudy.market || caseStudy.project_size || (caseStudy.construction_type || []).length || (caseStudy.services_provided || []).length ? `
-    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px;font-size:9px">
-      ${caseStudy.market ? `<div><span style="font-weight:700;color:#374151">Market:</span> ${esc(caseStudy.market)}</div>` : ''}
-      ${caseStudy.project_size ? `<div><span style="font-weight:700;color:#374151">Size:</span> ${esc(caseStudy.project_size)}</div>` : ''}
-      ${(caseStudy.construction_type || []).length ? `<div><span style="font-weight:700;color:#374151">Type:</span> ${(caseStudy.construction_type || []).map(esc).join(', ')}</div>` : ''}
-      ${(caseStudy.services_provided || []).length ? `<div><span style="font-weight:700;color:#374151">Services:</span> ${(caseStudy.services_provided || []).map(esc).join(', ')}</div>` : ''}
-    </div>` : ''}
-
-    ${caseStudy.cost_savings || caseStudy.timeline_improvement_days || caseStudy.quality_score ? `
-    <div style="display:flex;gap:10px;margin-bottom:10px">
-      ${caseStudy.cost_savings ? `<div class="kpi" style="text-align:center;flex:1"><div class="label">Cost Savings</div><div class="value" style="font-size:12px">${fmt$(caseStudy.cost_savings)}</div></div>` : ''}
-      ${caseStudy.timeline_improvement_days ? `<div class="kpi" style="text-align:center;flex:1"><div class="label">Timeline Improvement</div><div class="value" style="font-size:12px">${esc(caseStudy.timeline_improvement_days)} days</div></div>` : ''}
-      ${caseStudy.quality_score ? `<div class="kpi" style="text-align:center;flex:1"><div class="label">Quality Score</div><div class="value" style="font-size:12px">${esc(caseStudy.quality_score)}%</div></div>` : ''}
-    </div>` : ''}
-
-  </div>
-</div>` : ''}
-
-<!-- Project Summary -->
-<div class="section">
-  <div class="section-header">Project Summary</div>
-  <div class="section-body">
-    <div class="meta-grid" style="margin-bottom:${summary.meeting_notes ? '8px' : '0'}">
-      ${summary.overall_rating != null ? `<div class="meta-item"><span class="meta-label">Overall Rating:</span><span class="meta-value">${stars(summary.overall_rating)}</span></div>` : ''}
-      ${summary.punch_list_status ? `<div class="meta-item"><span class="meta-label">Punch List:</span><span class="meta-value">${esc(summary.punch_list_status)}</span></div>` : ''}
-      ${summary.safety_incident_count != null ? `<div class="meta-item"><span class="meta-label">Safety Incidents:</span><span class="meta-value">${esc(summary.safety_incident_count)}</span></div>` : ''}
-      ${summary.safety_notes ? `<div class="meta-item"><span class="meta-label">Safety Notes:</span><span class="meta-value">${esc(summary.safety_notes)}</span></div>` : ''}
+  <!-- Header bar -->
+  <div style="background:linear-gradient(135deg,#0a1628 0%,#0f2a4e 55%,#1e3a5f 100%);padding:20px 24px;display:flex;align-items:flex-start;justify-content:space-between;border-bottom:4px solid #f97316">
+    <div>
+      <div style="font-size:9px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#f97316;margin-bottom:4px">Post Job Meeting</div>
+      <div style="font-size:22px;font-weight:800;color:#fff;line-height:1.1;margin-bottom:4px">${esc(caseStudy.title || project.name || '')}</div>
+      ${caseStudy.subtitle ? `<div style="font-size:12px;color:rgba(255,255,255,0.65);font-weight:400">${esc(caseStudy.subtitle)}</div>` : ''}
+      <div style="font-size:10px;color:rgba(255,255,255,0.45);margin-top:6px">${esc(project.name || '')}${project.number ? ` &bull; #${esc(project.number)}` : ''}</div>
     </div>
-    ${summary.meeting_notes ? `<div class="notes-block">${esc(summary.meeting_notes)}</div>` : ''}
-    ${!summary.overall_rating && !summary.punch_list_status && summary.safety_incident_count == null && !summary.meeting_notes ? `<div style="color:#9ca3af;font-size:9px;font-style:italic">No summary entered.</div>` : ''}
+    <div style="flex-shrink:0;margin-left:20px">${logoImg}</div>
   </div>
-</div>
+
+  <!-- KPI strip -->
+  <div style="display:flex;border-bottom:1px solid #e5e7eb">
+    ${[
+      ['Meeting Date',    fmtDate(meeting.meeting_date)],
+      ['Contract Value',  fmt$(contract?.contract_amount)],
+      ['Earned Revenue',  fmt$(contract?.earned_revenue)],
+      ['Final GP%',       contract?.gross_profit_percent != null ? (parseFloat(contract.gross_profit_percent)*100).toFixed(1)+'%' : '—'],
+      ['Start → End',     `${fmtDate(contract?.end_date || project.end_date)}`],
+      ['Status',          meeting.status || 'draft'],
+    ].map(([label, val]) => `
+      <div style="flex:1;padding:10px 12px;text-align:center;border-right:1px solid #e5e7eb">
+        <div style="font-size:7.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:#6b7280;margin-bottom:3px">${label}</div>
+        <div style="font-size:13px;font-weight:800;color:#1e3a5f;text-transform:capitalize">${val}</div>
+      </div>`).join('')}
+  </div>
+
+  <!-- Executive Summary -->
+  ${caseStudy.executive_summary ? `
+  <div style="padding:14px 20px;background:#f9fafb;border-bottom:1px solid #e5e7eb">
+    <div style="font-size:7.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#f97316;margin-bottom:5px">Executive Summary</div>
+    <div style="font-size:10px;color:#374151;line-height:1.65">${esc(caseStudy.executive_summary)}</div>
+  </div>` : ''}
+
+  <!-- Project Images -->
+  ${pjmImages.length ? `
+  <div style="padding:14px 20px 0">
+    <div style="display:grid;grid-template-columns:repeat(${Math.min(pjmImages.length, 3)},1fr);gap:10px">
+      ${pjmImages.slice(0, 3).map(img => `
+      <div>
+        <img src="${img.image_url || img.file_path}" style="width:100%;height:170px;object-fit:cover;border-radius:6px;display:block" alt="${esc(img.caption || img.file_name)}">
+        ${img.caption ? `<div style="font-size:8px;color:#6b7280;margin-top:3px;text-align:center">${esc(img.caption)}</div>` : ''}
+      </div>`).join('')}
+    </div>
+  </div>` : ''}
+
+  <!-- Challenge / Solution / Results -->
+  ${caseStudy.challenge || caseStudy.solution || caseStudy.results ? `
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;flex:1;margin-top:14px;border-top:1px solid #e5e7eb">
+    ${[['Challenge','#dc2626',caseStudy.challenge],['Solution','#2563eb',caseStudy.solution],['Results','#16a34a',caseStudy.results]].map(([col, color, text]) => `
+    <div style="padding:14px 18px;border-right:1px solid #e5e7eb">
+      <div style="font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:0.1em;color:${color};margin-bottom:6px;padding-bottom:4px;border-bottom:2px solid ${color}">${col}</div>
+      <div style="font-size:9px;color:#374151;line-height:1.6">${esc(text || '—')}</div>
+    </div>`).join('')}
+  </div>` : ''}
+
+  <!-- Meta tags footer -->
+  ${(caseStudy.market || caseStudy.project_size || (caseStudy.construction_type||[]).length || (caseStudy.services_provided||[]).length) ? `
+  <div style="margin-top:auto;padding:10px 20px;background:#f3f4f6;border-top:1px solid #e5e7eb;display:flex;gap:16px;flex-wrap:wrap;font-size:9px">
+    ${caseStudy.market ? `<div><span style="font-weight:700;color:#374151">Market:</span> ${esc(caseStudy.market)}</div>` : ''}
+    ${caseStudy.project_size ? `<div><span style="font-weight:700;color:#374151">Size:</span> ${esc(caseStudy.project_size)}</div>` : ''}
+    ${(caseStudy.construction_type||[]).length ? `<div><span style="font-weight:700;color:#374151">Type:</span> ${caseStudy.construction_type.map(esc).join(', ')}</div>` : ''}
+    ${(caseStudy.services_provided||[]).length ? `<div><span style="font-weight:700;color:#374151">Services:</span> ${caseStudy.services_provided.map(esc).join(', ')}</div>` : ''}
+  </div>` : ''}
+
+</div><!-- end cover page -->
 
 <!-- Team Performance -->
 <div class="section">
