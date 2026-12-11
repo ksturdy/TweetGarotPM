@@ -348,24 +348,29 @@ div:hover > .pjm-complete-errors {
 .pjm-tab-label {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  font-size: 0.6875rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  gap: 0.6rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #6b7280;
-  margin: 1.25rem 0 0.5rem;
-  padding-bottom: 0.375rem;
-  border-bottom: 1px solid #e5e7eb;
+  color: #1e3a5f;
+  margin: 1.5rem 0 0.6rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 2px solid #f97316;
 }
 
 .pjm-tab-label span {
-  background: #f97316;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #1e3a5f;
   color: #fff;
-  font-size: 0.625rem;
-  font-weight: 800;
-  padding: 0.125rem 0.5rem;
-  border-radius: 2rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 /* Section cards */

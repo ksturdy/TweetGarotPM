@@ -540,7 +540,7 @@ const PostJobMeetingPage: React.FC = () => {
           TAB 1 — POST-PROJECT INFORMATION
           ══════════════════════════════════════════════════════════ */}
       <div className="pjm-tab-label">
-        <span>Tab 1</span> Post-Project Information
+        <span>1</span> Post-Project Information
       </div>
 
       {/* Project Overview */}
@@ -1011,7 +1011,7 @@ const PostJobMeetingPage: React.FC = () => {
           TAB 2 — POST-FINANCIAL
           ══════════════════════════════════════════════════════════ */}
       <div className="pjm-tab-label">
-        <span>Tab 2</span> Post-Financial
+        <span>2</span> Post-Financial
       </div>
 
       {/* Financial Summary */}
@@ -1440,7 +1440,7 @@ const PostJobMeetingPage: React.FC = () => {
           TAB 3 — LESSONS LEARNED
           ══════════════════════════════════════════════════════════ */}
       <div className="pjm-tab-label">
-        <span>Tab 3</span> Lessons Learned
+        <span>3</span> Lessons Learned
       </div>
 
       {/* Risk Outcomes */}
