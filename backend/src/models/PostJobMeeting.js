@@ -11,6 +11,8 @@ const SECTIONS = [
   'lessons_learned',
   'case_study',
   'section_completion',
+  'vendors',
+  'shout_outs',
 ];
 
 const PostJobMeeting = {

@@ -209,6 +209,28 @@ export interface PostLessonsLearned {
   recommendations?: string;
 }
 
+export interface PostVendorItem {
+  id: string;
+  name: string;
+  rating?: 1 | 2 | 3 | 4 | 5;
+  comments?: string;
+}
+
+export interface PostVendors {
+  items?: PostVendorItem[];
+}
+
+export interface PostShoutOutItem {
+  id: string;
+  name: string;
+  role?: string;
+  notes?: string;
+}
+
+export interface PostShoutOuts {
+  items?: PostShoutOutItem[];
+}
+
 export interface PostCaseStudy {
   title?: string;
   subtitle?: string;
@@ -253,6 +275,8 @@ export interface PostJobMeeting {
   lessons_learned: PostLessonsLearned;
   case_study: PostCaseStudy;
   section_completion: Record<string, boolean>;
+  vendors: PostVendors;
+  shout_outs: PostShoutOuts;
 }
 
 export type PostJobSection = keyof Omit<PostJobMeeting, 'id' | 'project_id' | 'meeting_date' | 'status'>;
@@ -268,6 +292,8 @@ const EMPTY_MEETING: PostJobMeeting = {
   lessons_learned: {},
   case_study: {},
   section_completion: {},
+  vendors: {},
+  shout_outs: {},
 };
 
 export const postJobMeetingApi = {

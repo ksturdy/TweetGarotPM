@@ -79,64 +79,54 @@ function buildTeamHtml(teamPerf, snapshotTeam = []) {
   const mgmtMembers = members.filter(m => OFFICE_ROLES_PDF.has(m.role));
   const fieldMembers = members.filter(m => !OFFICE_ROLES_PDF.has(m.role));
 
-  let html = '';
+  // Single unified table — colgroup ensures columns align across both groups
+  const tradeGroups = [];
+  const seen = new Set();
+  for (const trade of ASSIGNMENT_TRADES_PDF) {
+    const rows = fieldMembers.filter(m => m.trade === trade).sort(sortByRole);
+    if (rows.length) { tradeGroups.push({ label: trade, rows }); seen.add(trade); }
+  }
+  const otherTrades = [...new Set(fieldMembers.filter(m => m.trade && !seen.has(m.trade)).map(m => m.trade))];
+  for (const trade of otherTrades) {
+    tradeGroups.push({ label: trade, rows: fieldMembers.filter(m => m.trade === trade).sort(sortByRole) });
+  }
+  const noTrade = fieldMembers.filter(m => !m.trade).sort(sortByRole);
+  if (noTrade.length) tradeGroups.push({ label: 'Unassigned', rows: noTrade });
 
-  // Office / Management — no trade column
-  if (mgmtMembers.length) {
-    html += `<div class="group-label">Office / Management</div>
-    <table style="margin-bottom:8px">
-      <thead><tr><th>Name</th><th style="width:130px">Role</th><th style="width:90px">Rating</th><th>Notes</th></tr></thead>
-      <tbody>
-        ${mgmtMembers.map(m => `
+  const groupBand = (label, topBorder) =>
+    `<tr><td colspan="5" style="background:#f1f5f9;font-size:8px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.06em;padding:4px 8px;border-bottom:1px solid #e2e8f0${topBorder ? ';border-top:2px solid #cbd5e1' : ''}">${esc(label)}</td></tr>`;
+  const tradeBand = (label) =>
+    `<tr><td colspan="5" style="font-size:8px;font-weight:600;color:#6b7280;padding:3px 8px 3px 14px;border-bottom:1px solid #f1f5f9">${esc(label)}</td></tr>`;
+
+  let html = `
+  <table style="table-layout:fixed;width:100%">
+    <colgroup>
+      <col><col style="width:100px"><col style="width:120px"><col style="width:90px"><col>
+    </colgroup>
+    <thead><tr><th>Name</th><th>Trade</th><th>Role</th><th>Rating</th><th>Notes</th></tr></thead>
+    <tbody>
+      ${groupBand('Office / Management', false)}
+      ${mgmtMembers.map(m => `
+      <tr>
+        <td style="font-weight:600">${esc(m.name)}</td>
+        <td></td>
+        <td>${esc(m.role || '—')}</td>
+        <td>${stars(m.rating)}</td>
+        <td style="color:#374151">${esc(m.notes || '')}</td>
+      </tr>`).join('')}
+      ${groupBand('Field Crew', true)}
+      ${tradeGroups.map(({ label, rows }) => `
+        ${tradeBand(label)}
+        ${rows.map(m => `
         <tr>
           <td style="font-weight:600">${esc(m.name)}</td>
+          <td>${esc(m.trade || '—')}</td>
           <td>${esc(m.role || '—')}</td>
           <td>${stars(m.rating)}</td>
           <td style="color:#374151">${esc(m.notes || '')}</td>
-        </tr>`).join('')}
-      </tbody>
-    </table>`;
-  }
-
-  // Field Crew — single table with trade separator rows for alignment
-  if (fieldMembers.length) {
-    html += `<div class="group-label" style="margin-top:8px">Field Crew</div>
-    <table style="table-layout:fixed;width:100%">
-      <colgroup>
-        <col style="width:30%">
-        <col style="width:18%">
-        <col style="width:18%">
-        <col style="width:34%">
-      </colgroup>
-      <thead><tr><th>Name</th><th>Title</th><th>Rating</th><th>Notes</th></tr></thead>
-      <tbody>`;
-
-    const tradeGroups = [];
-    const seen = new Set();
-    for (const trade of ASSIGNMENT_TRADES_PDF) {
-      const rows = fieldMembers.filter(m => m.trade === trade).sort(sortByRole);
-      if (rows.length) { tradeGroups.push({ label: trade, rows }); seen.add(trade); }
-    }
-    const otherTrades = [...new Set(fieldMembers.filter(m => m.trade && !seen.has(m.trade)).map(m => m.trade))];
-    for (const trade of otherTrades) {
-      tradeGroups.push({ label: trade, rows: fieldMembers.filter(m => m.trade === trade).sort(sortByRole) });
-    }
-    const noTrade = fieldMembers.filter(m => !m.trade).sort(sortByRole);
-    if (noTrade.length) tradeGroups.push({ label: 'Unassigned', rows: noTrade });
-
-    for (const { label, rows } of tradeGroups) {
-      html += `<tr><td colspan="4" style="background:#f0f4f8;font-size:8px;font-weight:700;color:#4b5563;text-transform:uppercase;letter-spacing:0.05em;padding:4px 8px;border-bottom:1px solid #e5e7eb">${esc(label)}</td></tr>`;
-      html += rows.map(m => `
-        <tr>
-          <td style="font-weight:600">${esc(m.name)}</td>
-          <td>${esc(m.role || '—')}</td>
-          <td>${stars(m.rating)}</td>
-          <td style="color:#374151">${esc(m.notes || '')}</td>
-        </tr>`).join('');
-    }
-
-    html += `</tbody></table>`;
-  }
+        </tr>`).join('')}`).join('')}
+    </tbody>
+  </table>`;
 
   if (teamPerf.overall_notes) {
     html += `<div class="notes-block"><strong>Team Notes:</strong> ${esc(teamPerf.overall_notes)}</div>`;
@@ -145,7 +135,7 @@ function buildTeamHtml(teamPerf, snapshotTeam = []) {
   return html;
 }
 
-function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType, team, contacts, gainFadeNotes = [], pjmImages = [] }, logoBase64) {
+function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType, laborByTrade = [], gainFadeDollars = null, team, contacts, gainFadeNotes = [], pjmImages = [] }, logoBase64) {
   const summary = meeting.project_summary || {};
   const caseStudy = meeting.case_study || {};
   const teamPerf = meeting.team_performance || {};
@@ -155,6 +145,8 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
   const gainFade = meeting.gain_fade || {};
   const risksOut = meeting.risks_outcomes || {};
   const lessons = meeting.lessons_learned || {};
+  const vendors = meeting.vendors || {};
+  const shoutOuts = meeting.shout_outs || {};
 
   const logoImg = logoBase64
     ? `<img src="${logoBase64}" style="height:40px;object-fit:contain;filter:brightness(0) invert(1);" alt="Logo">`
@@ -164,20 +156,62 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
   const totalJtd = costByType.reduce((s, r) => s + (r.jtd_cost || 0), 0);
   const costVariance = totalEst - totalJtd;
 
+  const totalEstHrs = laborByTrade.reduce((s, r) => s + (r.est_hours || 0), 0);
+  const totalJtdHrs = laborByTrade.reduce((s, r) => s + (r.jtd_hours || 0), 0);
+  const laborRow = costByType.find(r => r.cost_type === 1);
+
   const gfPct = contract
     ? ((parseFloat(contract.gross_profit_percent) || 0) - (parseFloat(contract.original_estimated_margin_pct) || 0)) * 100
     : null;
   const gfColor = gfPct == null ? '#374151' : gfPct >= 0 ? '#065f46' : '#7f1d1d';
   const gfBg   = gfPct == null ? '#f9fafb' : gfPct >= 0 ? '#d1fae5' : '#fee2e2';
 
-  const costRows = costByType.map(r => {
+  const hasHours = costByType.some(r => (r.est_hours > 0 || r.jtd_hours > 0));
+  const COST_TYPE_COLORS_PDF = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4'];
+  const costRows = costByType.map((r, i) => {
     const variance = r.est_cost - r.jtd_cost;
     return `
       <tr>
-        <td>${esc(r.label)}</td>
+        <td style="font-weight:600">
+          <span style="display:inline-block;width:16px;height:16px;line-height:16px;text-align:center;border-radius:3px;margin-right:5px;background:${COST_TYPE_COLORS_PDF[i] || '#94a3b8'};color:#fff;font-size:9px;font-weight:700">${i + 1}</span>${esc(r.label)}
+        </td>
         <td style="text-align:right">${fmt$(r.est_cost)}</td>
         <td style="text-align:right">${fmt$(r.jtd_cost)}</td>
         <td style="text-align:right;color:${variance >= 0 ? '#065f46' : '#991b1b'};font-weight:600">${fmt$(variance)}</td>
+        ${hasHours ? `<td style="text-align:right">${r.est_hours > 0 ? Math.round(r.est_hours).toLocaleString('en-US') : '—'}</td><td style="text-align:right${r.jtd_hours > 0 && r.est_hours > 0 && r.jtd_hours > r.est_hours ? ';color:#991b1b' : ''}">${r.jtd_hours > 0 ? Math.round(r.jtd_hours).toLocaleString('en-US') : '—'}</td>` : ''}
+      </tr>`;
+  }).join('');
+
+  const TRADE_ABBR_PDF = { pf: 'PF', sm: 'SM', pl: 'PL', admin: 'AD', other: '?' };
+  const TRADE_COLORS_PDF = { pf: '#2563eb', sm: '#10b981', pl: '#8b5cf6', admin: '#f59e0b', other: '#94a3b8' };
+  const totLaborEH = laborByTrade.reduce((s, r) => s + (r.est_hours || 0), 0);
+  const totLaborJH = laborByTrade.reduce((s, r) => s + (r.jtd_hours || 0), 0);
+  const totLaborEC = laborByTrade.reduce((s, r) => s + (r.est_cost || 0), 0);
+  const totLaborJC = laborByTrade.reduce((s, r) => s + (r.jtd_cost || 0), 0);
+  const totLaborVar = totLaborEC - totLaborJC;
+  const totLaborEstRate = totLaborEH > 0 ? totLaborEC / totLaborEH : null;
+  const totLaborJtdRate = totLaborJH > 0 ? totLaborJC / totLaborJH : null;
+  const fmtHrs = (n) => n > 0 ? Math.round(n).toLocaleString('en-US') : '—';
+  const fmtRate = (n) => n != null ? '$' + n.toFixed(2) : '—';
+  const laborTradeRows = laborByTrade.map(r => {
+    const variance = r.est_cost - r.jtd_cost;
+    const estRate = r.est_hours > 0 ? r.est_cost / r.est_hours : null;
+    const jtdRate = r.jtd_hours > 0 ? r.jtd_cost / r.jtd_hours : null;
+    const tk = (r.trade || '').toLowerCase();
+    const abbr = TRADE_ABBR_PDF[tk] || (r.trade || '').slice(0, 2).toUpperCase() || '?';
+    const color = TRADE_COLORS_PDF[tk] || '#94a3b8';
+    return `
+      <tr>
+        <td style="font-weight:600">
+          <span style="display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;border-radius:3px;margin-right:5px;background:${color};color:#fff;font-size:8px;font-weight:700">${abbr}</span>${esc(r.label)}
+        </td>
+        <td style="text-align:right">${fmtHrs(r.est_hours)}</td>
+        <td style="text-align:right${r.jtd_hours > 0 && r.est_hours > 0 && r.jtd_hours > r.est_hours ? ';color:#991b1b' : ''}">${fmtHrs(r.jtd_hours)}</td>
+        <td style="text-align:right">${fmt$(r.est_cost)}</td>
+        <td style="text-align:right">${fmt$(r.jtd_cost)}</td>
+        <td style="text-align:right;color:${variance >= 0 ? '#065f46' : '#991b1b'};font-weight:600">${fmt$(variance)}</td>
+        <td style="text-align:right">${fmtRate(estRate)}</td>
+        <td style="text-align:right">${fmtRate(jtdRate)}</td>
       </tr>`;
   }).join('');
 
@@ -373,23 +407,130 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
 </div><!-- end cover page -->
 
 <!-- ── 2: Financial Summary ─────────────────────────────────── -->
-${gfPct != null ? `
-<div class="gain-banner" style="background:${gfBg};border:1px solid ${gfColor}40;margin-bottom:12px">
-  <div style="color:${gfColor}"><div class="label">Margin Gain / Fade</div><div class="value">${fmtPct(gfPct)}</div></div>
-  <div style="color:${gfColor};border-left:1px solid ${gfColor}40;padding-left:10px"><div class="label">Original Margin</div><div class="value">${contract?.original_estimated_margin_pct != null ? (parseFloat(contract.original_estimated_margin_pct)*100).toFixed(1)+'%' : '—'}</div></div>
-  <div style="color:${gfColor};border-left:1px solid ${gfColor}40;padding-left:10px"><div class="label">Final GP%</div><div class="value">${contract?.gross_profit_percent != null ? (parseFloat(contract.gross_profit_percent)*100).toFixed(1)+'%' : '—'}</div></div>
-</div>` : ''}
 <div class="section">
   <div class="section-header"><span class="sec-num">2</span> Financial Summary</div>
   <div class="section-body">
+
+    ${gfPct != null ? `
+    <div class="gain-banner" style="background:${gfBg};border:1px solid ${gfColor}40;margin-bottom:12px">
+      <div style="color:${gfColor}"><div class="label">Margin Gain / Fade</div><div class="value">${fmtPct(gfPct)}</div></div>
+      <div style="color:${gfColor};border-left:1px solid ${gfColor}40;padding-left:10px"><div class="label">Original Margin</div><div class="value">${contract?.original_estimated_margin_pct != null ? (parseFloat(contract.original_estimated_margin_pct)*100).toFixed(1)+'%' : '—'}</div></div>
+      <div style="color:${gfColor};border-left:1px solid ${gfColor}40;padding-left:10px"><div class="label">Final GP%</div><div class="value">${contract?.gross_profit_percent != null ? (parseFloat(contract.gross_profit_percent)*100).toFixed(1)+'%' : '—'}</div></div>
+      ${gainFadeDollars != null ? `<div style="color:${gainFadeDollars >= 0 ? '#065f46' : '#7f1d1d'};border-left:1px solid ${gfColor}40;padding-left:10px"><div class="label">Dollar Gain / Fade</div><div class="value">${fmt$(gainFadeDollars)}</div></div>` : ''}
+    </div>` : ''}
+
+    ${contract ? `
+    <!-- KPI Cards -->
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;margin-bottom:12px">
+      <!-- Contract -->
+      <div style="border:1px solid #e5e7eb;border-radius:4px;padding:7px 9px">
+        <div style="font-size:8px;font-weight:700;color:#1e293b;text-transform:uppercase;border-bottom:2px solid #cbd5e1;padding-bottom:3px;margin-bottom:5px">Contract</div>
+        ${[
+          ['Contract Value', fmt$(contract.contract_amount), true],
+          ['Projected Revenue', fmt$(contract.projected_revenue), false],
+          ['Earned Revenue', fmt$(contract.earned_revenue), false],
+        ].map(([lbl, val, bold]) => `
+        <div style="display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid #f1f5f9">
+          <span style="font-size:7.5px;color:#64748b">${lbl}</span>
+          <span style="font-size:8.5px;font-weight:${bold ? 700 : 400};color:#1e293b">${val}</span>
+        </div>`).join('')}
+      </div>
+      <!-- Total Cost -->
+      <div style="border:1px solid #e5e7eb;border-radius:4px;padding:7px 9px">
+        <div style="font-size:8px;font-weight:700;color:#1e293b;text-transform:uppercase;border-bottom:2px solid #cbd5e1;padding-bottom:3px;margin-bottom:5px">Total Cost</div>
+        ${[
+          ['Estimated', fmt$(totalEst), false, null],
+          ['JTD Actual', fmt$(totalJtd), false, null],
+          ['Variance', fmt$(costVariance), true, costVariance >= 0 ? '#065f46' : '#991b1b'],
+        ].map(([lbl, val, bold, color]) => `
+        <div style="display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid #f1f5f9">
+          <span style="font-size:7.5px;color:#64748b">${lbl}</span>
+          <span style="font-size:8.5px;font-weight:${bold ? 700 : 400};color:${color || '#1e293b'}">${val}</span>
+        </div>`).join('')}
+      </div>
+      <!-- Labor -->
+      <div style="border:1px solid #e5e7eb;border-radius:4px;padding:7px 9px">
+        <div style="font-size:8px;font-weight:700;color:#1e293b;text-transform:uppercase;border-bottom:2px solid #cbd5e1;padding-bottom:3px;margin-bottom:5px">Labor</div>
+        ${[
+          ['Est. Cost', fmt$(laborRow?.est_cost), false, null],
+          ['JTD Cost', fmt$(laborRow?.jtd_cost), false, null],
+          ['Est. Hours', totalEstHrs > 0 ? Math.round(totalEstHrs).toLocaleString('en-US') : '—', false, null],
+          ['JTD Hours', totalJtdHrs > 0 ? Math.round(totalJtdHrs).toLocaleString('en-US') : '—', false, null],
+          ['Hour Var.', totalEstHrs > 0 ? ((totalEstHrs - totalJtdHrs) >= 0 ? '+' : '') + Math.round(totalEstHrs - totalJtdHrs).toLocaleString('en-US') : '—', true, (totalEstHrs - totalJtdHrs) >= 0 ? '#065f46' : '#991b1b'],
+        ].map(([lbl, val, bold, color]) => `
+        <div style="display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid #f1f5f9">
+          <span style="font-size:7.5px;color:#64748b">${lbl}</span>
+          <span style="font-size:8.5px;font-weight:${bold ? 700 : 400};color:${color || '#1e293b'}">${val}</span>
+        </div>`).join('')}
+      </div>
+      <!-- Margins -->
+      <div style="border:1px solid #e5e7eb;border-radius:4px;padding:7px 9px">
+        <div style="font-size:8px;font-weight:700;color:#1e293b;text-transform:uppercase;border-bottom:2px solid #cbd5e1;padding-bottom:3px;margin-bottom:5px">Margins</div>
+        ${[
+          ['Original Margin', contract.original_estimated_margin_pct != null ? (parseFloat(contract.original_estimated_margin_pct)*100).toFixed(1)+'%' : '—', false, null],
+          ['Final GP%', contract.gross_profit_percent != null ? (parseFloat(contract.gross_profit_percent)*100).toFixed(1)+'%' : '—', false, contract.gross_profit_percent != null ? (parseFloat(contract.gross_profit_percent) >= 0 ? '#065f46' : '#991b1b') : null],
+          ['Margin Drift', gfPct != null ? fmtPct(gfPct) : '—', true, gfPct != null ? (gfPct >= 0 ? '#065f46' : '#991b1b') : null],
+          ['Dollar G/F', gainFadeDollars != null ? fmt$(gainFadeDollars) : '—', true, gainFadeDollars != null ? (gainFadeDollars >= 0 ? '#065f46' : '#991b1b') : null],
+        ].map(([lbl, val, bold, color]) => `
+        <div style="display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid #f1f5f9">
+          <span style="font-size:7.5px;color:#64748b">${lbl}</span>
+          <span style="font-size:8.5px;font-weight:${bold ? 700 : 400};color:${color || '#1e293b'}">${val}</span>
+        </div>`).join('')}
+      </div>
+    </div>` : ''}
+
+    <!-- Cost Breakdown Table -->
     ${costRows ? `
-    <table style="margin-bottom:${financials.billing_notes || financials.change_order_notes ? '8px' : '0'}">
-      <thead><tr><th>Cost Type</th><th style="text-align:right">Estimated</th><th style="text-align:right">JTD Actual</th><th style="text-align:right">Variance</th></tr></thead>
+    <div style="font-size:8px;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:4px">Final Cost Summary by Cost Type</div>
+    <table style="margin-bottom:10px">
+      <thead><tr>
+        <th>Cost Type</th>
+        <th style="text-align:right">Estimated</th>
+        <th style="text-align:right">JTD Actual</th>
+        <th style="text-align:right">Variance</th>
+        ${hasHours ? '<th style="text-align:right">Est Hrs</th><th style="text-align:right">JTD Hrs</th>' : ''}
+      </tr></thead>
       <tbody>
         ${costRows}
-        <tr class="totals-row"><td>TOTAL</td><td style="text-align:right">${fmt$(totalEst)}</td><td style="text-align:right">${fmt$(totalJtd)}</td><td style="text-align:right;color:${costVariance>=0?'#065f46':'#991b1b'}">${fmt$(costVariance)}</td></tr>
+        <tr class="totals-row">
+          <td>Total for Contract</td>
+          <td style="text-align:right">${fmt$(totalEst)}</td>
+          <td style="text-align:right">${fmt$(totalJtd)}</td>
+          <td style="text-align:right;color:${costVariance>=0?'#065f46':'#991b1b'}">${fmt$(costVariance)}</td>
+          ${hasHours ? '<td></td><td></td>' : ''}
+        </tr>
       </tbody>
     </table>` : `<div style="color:#9ca3af;font-size:9px;font-style:italic;margin-bottom:8px">No Vista cost data linked.</div>`}
+
+    <!-- Labor Breakdown Table -->
+    ${laborTradeRows ? `
+    <div style="font-size:8px;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:4px">Labor Breakdown</div>
+    <table style="margin-bottom:10px">
+      <thead><tr>
+        <th>Trade</th>
+        <th style="text-align:right">Est Hrs</th>
+        <th style="text-align:right">JTD Hrs</th>
+        <th style="text-align:right">Est Cost</th>
+        <th style="text-align:right">JTD Cost</th>
+        <th style="text-align:right">Variance</th>
+        <th style="text-align:right">Est Rate</th>
+        <th style="text-align:right">JTD Rate</th>
+      </tr></thead>
+      <tbody>
+        ${laborTradeRows}
+        <tr class="totals-row">
+          <td>Total Labor</td>
+          <td style="text-align:right">${fmtHrs(totLaborEH)}</td>
+          <td style="text-align:right">${fmtHrs(totLaborJH)}</td>
+          <td style="text-align:right">${fmt$(totLaborEC)}</td>
+          <td style="text-align:right">${fmt$(totLaborJC)}</td>
+          <td style="text-align:right;color:${totLaborVar>=0?'#065f46':'#991b1b'}">${fmt$(totLaborVar)}</td>
+          <td style="text-align:right">${fmtRate(totLaborEstRate)}</td>
+          <td style="text-align:right">${fmtRate(totLaborJtdRate)}</td>
+        </tr>
+      </tbody>
+    </table>` : ''}
+
     ${financials.billing_notes ? `<div class="notes-block"><strong>Billing Notes:</strong> ${esc(financials.billing_notes)}</div>` : ''}
     ${financials.change_order_notes ? `<div class="notes-block"><strong>Change Orders:</strong> ${esc(financials.change_order_notes)}</div>` : ''}
   </div>
@@ -439,7 +580,7 @@ ${gfPct != null ? `
   </div>
 </div>
 
-<!-- ── 6-14: Meeting Notes Sections ─────────────────────── -->
+<!-- ── 6-12: Meeting Notes Sections ─────────────────────── -->
 ${[
   [6,  'Uncontrollable Issues',   summary.uncontrollable_issues],
   [7,  'Safety',                  summary.safety_discussion],
@@ -448,32 +589,65 @@ ${[
   [10, 'Virtual Construction',    summary.virtual_construction],
   [11, 'Tool Crib',               summary.tool_crib],
   [12, 'Estimating',              summary.estimating],
-  [13, 'Warranty and Service',    summary.warranty_service],
-  [14, 'Cost and Contract Review',summary.cost_contract_review],
-].filter(([,, items]) => Array.isArray(items) && items.length > 0)
- .map(([num, label, items]) => `
+].map(([num, label, items]) => `
 <div class="section">
   <div class="section-header"><span class="sec-num">${num}</span> ${label}</div>
   <div class="section-body">
+    ${Array.isArray(items) && items.length > 0 ? `
     <table>
       <thead><tr><th style="width:35%">Item</th><th>Explanation</th></tr></thead>
       <tbody>${items.map(it => `<tr><td style="font-weight:600">${esc(it.item)}</td><td style="line-height:1.5">${esc(it.explanation)}</td></tr>`).join('')}</tbody>
-    </table>
+    </table>` : `<div style="color:#9ca3af;font-size:9px;font-style:italic">No information provided.</div>`}
   </div>
 </div>`).join('')}
 
-<!-- ── 15: General Comments ──────────────────────────────── -->
-${summary.meeting_notes ? `
+<!-- ── 13: Vendors ─────────────────────────────────────────── -->
 <div class="section">
-  <div class="section-header"><span class="sec-num">15</span> General Comments</div>
+  <div class="section-header"><span class="sec-num">13</span> Vendors</div>
   <div class="section-body">
-    <div class="notes-block" style="border-left-color:#1e3a5f">${esc(summary.meeting_notes)}</div>
+    ${vendors.items && vendors.items.length > 0 ? `
+    <table>
+      <thead><tr><th>Vendor Name</th><th style="width:90px">Rating</th><th>Comments</th></tr></thead>
+      <tbody>${vendors.items.map(v => `
+        <tr>
+          <td style="font-weight:600">${esc(v.name)}</td>
+          <td>${stars(v.rating)}</td>
+          <td style="color:#374151">${esc(v.comments || '')}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>` : `<div style="color:#9ca3af;font-size:9px;font-style:italic">No vendor ratings recorded.</div>`}
   </div>
-</div>` : ''}
+</div>
 
-<!-- ── 16: Risk Outcomes ─────────────────────────────────── -->
+<!-- ── 14-15: Meeting Notes Sections ─────────────────────── -->
+${[
+  [14, 'Warranty and Service',    summary.warranty_service],
+  [15, 'Cost and Contract Review',summary.cost_contract_review],
+].map(([num, label, items]) => `
 <div class="section">
-  <div class="section-header"><span class="sec-num">16</span> Risk Outcomes</div>
+  <div class="section-header"><span class="sec-num">${num}</span> ${label}</div>
+  <div class="section-body">
+    ${Array.isArray(items) && items.length > 0 ? `
+    <table>
+      <thead><tr><th style="width:35%">Item</th><th>Explanation</th></tr></thead>
+      <tbody>${items.map(it => `<tr><td style="font-weight:600">${esc(it.item)}</td><td style="line-height:1.5">${esc(it.explanation)}</td></tr>`).join('')}</tbody>
+    </table>` : `<div style="color:#9ca3af;font-size:9px;font-style:italic">No information provided.</div>`}
+  </div>
+</div>`).join('')}
+
+<!-- ── 16: General Comments ──────────────────────────────── -->
+<div class="section">
+  <div class="section-header"><span class="sec-num">16</span> General Comments</div>
+  <div class="section-body">
+    ${summary.meeting_notes
+      ? `<div class="notes-block" style="border-left-color:#1e3a5f">${esc(summary.meeting_notes)}</div>`
+      : `<div style="color:#9ca3af;font-size:9px;font-style:italic">No information provided.</div>`}
+  </div>
+</div>
+
+<!-- ── 17: Risk Outcomes ─────────────────────────────────── -->
+<div class="section">
+  <div class="section-header"><span class="sec-num">17</span> Risk Outcomes</div>
   <div class="section-body">
     ${riskRows ? `
     <table style="margin-bottom:${risksOut.additional_notes?'8px':'0'}">
@@ -484,14 +658,32 @@ ${summary.meeting_notes ? `
   </div>
 </div>
 
-<!-- ── 17: Lessons Learned ───────────────────────────────── -->
+<!-- ── 18: Lessons Learned ───────────────────────────────── -->
 <div class="section">
-  <div class="section-header"><span class="sec-num">17</span> Lessons Learned</div>
+  <div class="section-header"><span class="sec-num">18</span> Lessons Learned</div>
   <div class="section-body">
     ${wellItems ? `<div class="group-label">What Went Well</div><ul style="margin-bottom:8px">${wellItems}</ul>` : ''}
     ${improveItems ? `<div class="group-label" style="margin-top:8px">What to Improve</div><ul style="margin-bottom:8px">${improveItems}</ul>` : ''}
     ${lessons.recommendations ? `<div class="group-label" style="margin-top:8px">Recommendations</div><div class="notes-block">${esc(lessons.recommendations)}</div>` : ''}
     ${!wellItems && !improveItems && !lessons.recommendations ? `<div style="color:#9ca3af;font-size:9px;font-style:italic">No lessons learned recorded.</div>` : ''}
+  </div>
+</div>
+
+<!-- ── 19: Shout Outs ─────────────────────────────────────── -->
+<div class="section">
+  <div class="section-header"><span class="sec-num">19</span> Shout Outs</div>
+  <div class="section-body">
+    ${shoutOuts.items && shoutOuts.items.length > 0 ? `
+    <table>
+      <thead><tr><th>Name</th><th style="width:130px">Role / Trade</th><th>Recognition</th></tr></thead>
+      <tbody>${shoutOuts.items.map(s => `
+        <tr>
+          <td style="font-weight:600">${esc(s.name)}</td>
+          <td>${esc(s.role || '—')}</td>
+          <td style="color:#374151">${esc(s.notes || '')}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>` : `<div style="color:#9ca3af;font-size:9px;font-style:italic">No shout outs recorded.</div>`}
   </div>
 </div>
 

@@ -303,6 +303,8 @@ router.get('/project/:projectId', verifyProject, async (req, res, next) => {
       risks_outcomes: {},
       lessons_learned: {},
       case_study: {},
+      vendors: {},
+      shout_outs: {},
     });
   } catch (err) {
     next(err);
@@ -367,7 +369,7 @@ router.get('/project/:projectId/pdf-download', verifyProject, async (req, res, n
     const { projectId } = req.params;
     const tid = req.tenantId;
 
-    const [meeting, snapshotContract, snapshotCost, snapshotTeam, snapshotContacts, snapshotGainFadeNotes, pjmImagesResult, logoBase64] = await Promise.all([
+    const [meeting, snapshotContract, snapshotCost, snapshotLaborTrade, snapshotTeam, snapshotContacts, snapshotGainFadeNotes, pjmImagesResult, logoBase64] = await Promise.all([
       PostJobMeeting.getByProjectId(projectId, tid),
       db.query(
         `SELECT contract_number, contract_amount, projected_revenue, earned_revenue,
@@ -378,10 +380,38 @@ router.get('/project/:projectId/pdf-download', verifyProject, async (req, res, n
       ),
       db.query(
         `SELECT cost_type,
-                COALESCE(SUM(est_cost), 0) AS est_cost,
-                COALESCE(SUM(jtd_cost), 0) AS jtd_cost
+                COALESCE(SUM(est_cost), 0)       AS est_cost,
+                COALESCE(SUM(jtd_cost), 0)       AS jtd_cost,
+                COALESCE(SUM(projected_cost), 0) AS projected_cost,
+                COALESCE(SUM(est_hours), 0)      AS est_hours,
+                COALESCE(SUM(jtd_hours), 0)      AS jtd_hours
          FROM vp_phase_codes WHERE linked_project_id = $1 AND tenant_id = $2
          GROUP BY cost_type ORDER BY cost_type`,
+        [projectId, tid]
+      ),
+      db.query(
+        `SELECT
+           CASE
+             WHEN phase LIKE '30-%' OR phase LIKE '35-%' THEN 'sm'
+             WHEN phase LIKE '40-%' OR phase LIKE '45-%' THEN 'pf'
+             WHEN phase LIKE '50-%' OR phase LIKE '55-%' THEN 'pl'
+             WHEN phase LIKE '70-%' THEN 'admin'
+             ELSE 'other'
+           END AS trade,
+           CASE
+             WHEN phase LIKE '30-%' OR phase LIKE '40-%' OR phase LIKE '50-%' THEN 'field'
+             WHEN phase LIKE '35-%' OR phase LIKE '45-%' OR phase LIKE '55-%' THEN 'shop'
+             ELSE NULL
+           END AS location,
+           COALESCE(SUM(est_hours), 0)      AS est_hours,
+           COALESCE(SUM(jtd_hours), 0)      AS jtd_hours,
+           COALESCE(SUM(est_cost), 0)       AS est_cost,
+           COALESCE(SUM(jtd_cost), 0)       AS jtd_cost,
+           COALESCE(SUM(projected_cost), 0) AS projected_cost
+         FROM vp_phase_codes
+         WHERE linked_project_id = $1 AND tenant_id = $2 AND cost_type = 1
+         GROUP BY trade, location
+         ORDER BY trade, location`,
         [projectId, tid]
       ),
       db.query(
@@ -439,7 +469,44 @@ router.get('/project/:projectId/pdf-download', verifyProject, async (req, res, n
       label: COST_TYPE_LABELS[r.cost_type] || `Type ${r.cost_type}`,
       est_cost: parseFloat(r.est_cost),
       jtd_cost: parseFloat(r.jtd_cost),
+      projected_cost: parseFloat(r.projected_cost),
+      est_hours: parseFloat(r.est_hours),
+      jtd_hours: parseFloat(r.jtd_hours),
     }));
+
+    const TRADE_BASE_LABELS_PDF = { pf: 'Pipefitter (PF)', sm: 'Sheet Metal (SM)', pl: 'Plumbing (PL)', admin: 'Office / Admin', other: 'Other' };
+    const TRADE_ORDER_PDF = ['pf', 'sm', 'pl', 'admin', 'other'];
+    const LOC_ORDER_PDF = { field: 0, shop: 1, null: 2 };
+    const laborByTrade = snapshotLaborTrade.rows
+      .filter(r => parseFloat(r.est_hours) > 0 || parseFloat(r.jtd_hours) > 0)
+      .map(r => {
+        const baseLabel = TRADE_BASE_LABELS_PDF[r.trade] || r.trade;
+        const locLabel = r.location === 'field' ? 'Field' : r.location === 'shop' ? 'Shop' : null;
+        return {
+          trade: r.trade,
+          location: r.location || null,
+          label: locLabel ? `${baseLabel} — ${locLabel}` : baseLabel,
+          est_hours: parseFloat(r.est_hours),
+          jtd_hours: parseFloat(r.jtd_hours),
+          est_cost: parseFloat(r.est_cost),
+          jtd_cost: parseFloat(r.jtd_cost),
+        };
+      })
+      .sort((a, b) => {
+        const tDiff = TRADE_ORDER_PDF.indexOf(a.trade) - TRADE_ORDER_PDF.indexOf(b.trade);
+        if (tDiff !== 0) return tDiff;
+        return (LOC_ORDER_PDF[a.location] ?? 2) - (LOC_ORDER_PDF[b.location] ?? 2);
+      });
+
+    let gainFadeDollars = null;
+    if (contract) {
+      const earnedRev = parseFloat(contract.earned_revenue) || 0;
+      const contractAmt = parseFloat(contract.contract_amount) || 0;
+      const jtdCost = costByType.reduce((sum, r) => sum + r.jtd_cost, 0);
+      const estCost = costByType.reduce((sum, r) => sum + r.est_cost, 0);
+      gainFadeDollars = (earnedRev - contractAmt) + (estCost - jtdCost);
+    }
+
     const gainFadeNotes = snapshotGainFadeNotes.rows.map(r => ({
       id: r.id,
       body: r.body,
@@ -460,6 +527,8 @@ router.get('/project/:projectId/pdf-download', verifyProject, async (req, res, n
         meeting: meeting || {},
         contract,
         costByType,
+        laborByTrade,
+        gainFadeDollars,
         team: snapshotTeam.rows,
         contacts: snapshotContacts.rows,
         gainFadeNotes,

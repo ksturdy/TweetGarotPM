@@ -27,6 +27,10 @@ import {
   PostJobMeetingImage,
   PostJobLaborByTrade,
   PostMeetingNoteItem,
+  PostVendors,
+  PostVendorItem,
+  PostShoutOuts,
+  PostShoutOutItem,
 } from '../../services/postJobMeeting';
 import { MARKETS } from '../../constants/markets';
 import './PostJobMeeting.css';
@@ -273,6 +277,16 @@ const PostJobMeetingPage: React.FC = () => {
   const [lessonsInit, setLessonsInit] = useState(false);
   if (meeting && !lessonsInit) { setLessons(meeting.lessons_learned || {}); setLessonsInit(true); }
 
+  // Vendors
+  const [vendors, setVendors] = useState<PostVendors>({});
+  const [vendorsInit, setVendorsInit] = useState(false);
+  if (meeting && !vendorsInit) { setVendors(meeting.vendors || {}); setVendorsInit(true); }
+
+  // Shout Outs
+  const [shoutOuts, setShoutOuts] = useState<PostShoutOuts>({});
+  const [shoutOutsInit, setShoutOutsInit] = useState(false);
+  if (meeting && !shoutOutsInit) { setShoutOuts(meeting.shout_outs || {}); setShoutOutsInit(true); }
+
   // Case Study
   const [caseStudy, setCaseStudy] = useState<PostCaseStudy>({});
   const [caseStudyInit, setCaseStudyInit] = useState(false);
@@ -296,6 +310,8 @@ const PostJobMeetingPage: React.FC = () => {
   useAutosave(gainFade,   v => updateSection.mutate({ section: 'gain_fade',         data: v }), gainFadeInit);
   useAutosave(risksOut,   v => updateSection.mutate({ section: 'risks_outcomes',    data: v }), risksOutInit);
   useAutosave(lessons,    v => updateSection.mutate({ section: 'lessons_learned',   data: v }), lessonsInit);
+  useAutosave(vendors,    v => updateSection.mutate({ section: 'vendors',           data: v }), vendorsInit);
+  useAutosave(shoutOuts,  v => updateSection.mutate({ section: 'shout_outs',        data: v }), shoutOutsInit);
   useAutosave(caseStudy,  v => updateSection.mutate({ section: 'case_study',        data: { ...v, market: v.market ?? project?.market ?? '' } }), caseStudyInit);
 
   // ── Mark Complete ──────────────────────────────────────────────────────────
@@ -376,7 +392,40 @@ const PostJobMeetingPage: React.FC = () => {
             </div>
             {/* Body */}
             <div className="pjm-ai-confirm-body">
-              <p>Titan will analyze this project and generate content for:</p>
+              <p>For the best results, fill these out <strong>before</strong> generating:</p>
+              {(() => {
+                const hasConstType = (caseStudy.construction_type || []).length > 0;
+                const hasServices = (caseStudy.services_provided || []).length > 0;
+                const hasMarket = !!(caseStudy.market || project?.market);
+                const prereqs = [
+                  { label: 'Construction Type', done: hasConstType },
+                  { label: 'Services Provided', done: hasServices },
+                  { label: 'Market', done: hasMarket },
+                ];
+                const allDone = prereqs.every(p => p.done);
+                return (
+                  <>
+                    <ul className="pjm-ai-confirm-list" style={{ marginBottom: '0.6rem' }}>
+                      {prereqs.map(({ label, done }) => (
+                        <li key={label} style={{ color: done ? '#065f46' : '#92400e' }}>
+                          <span className="pjm-ai-confirm-check" style={{ color: done ? '#16a34a' : '#f59e0b' }}>{done ? '✓' : '!'}</span>
+                          {label}
+                          {!done && <span style={{ fontSize: '0.7rem', marginLeft: 4, color: '#b45309' }}>— not set</span>}
+                        </li>
+                      ))}
+                    </ul>
+                    {!allDone && (
+                      <div className="pjm-ai-confirm-warning" style={{ background: '#fffbeb', borderColor: '#fcd34d', color: '#78350f' }}>
+                        <svg viewBox="0 0 24 24" fill="currentColor" style={{ width: 15, height: 15, flexShrink: 0, marginTop: 1, color: '#d97706' }}>
+                          <path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/>
+                        </svg>
+                        Fill in the missing fields above for more accurate AI output. You can still generate now, but the results may be less specific.
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+              <p style={{ marginTop: '0.5rem' }}>Titan will generate content for:</p>
               <ul className="pjm-ai-confirm-list">
                 {['Subtitle', 'Executive Summary', 'Challenge', 'Solution', 'Results'].map(s => (
                   <li key={s}>
@@ -500,11 +549,13 @@ const PostJobMeetingPage: React.FC = () => {
           { num: 10, id: 'pjm-sec-virtual',         label: 'Virtual Construction',   done: !!sc['pjm-sec-virtual'] },
           { num: 11, id: 'pjm-sec-tool-crib',       label: 'Tool Crib',              done: !!sc['pjm-sec-tool-crib'] },
           { num: 12, id: 'pjm-sec-estimating',      label: 'Estimating',             done: !!sc['pjm-sec-estimating'] },
-          { num: 13, id: 'pjm-sec-warranty',        label: 'Warranty & Service',     done: !!sc['pjm-sec-warranty'] },
-          { num: 14, id: 'pjm-sec-cost-contract',   label: 'Cost & Contract',        done: !!sc['pjm-sec-cost-contract'] },
-          { num: 15, id: 'pjm-sec-general',         label: 'General Comments',       done: !!sc['pjm-sec-general'] },
-          { num: 16, id: 'pjm-sec-risk',            label: 'Risk Outcomes',          done: !!sc['pjm-sec-risk'] },
-          { num: 17, id: 'pjm-sec-lessons',         label: 'Lessons Learned',        done: !!sc['pjm-sec-lessons'] },
+          { num: 13, id: 'pjm-sec-vendors',         label: 'Vendors',                done: !!sc['pjm-sec-vendors'] },
+          { num: 14, id: 'pjm-sec-warranty',        label: 'Warranty & Service',     done: !!sc['pjm-sec-warranty'] },
+          { num: 15, id: 'pjm-sec-cost-contract',   label: 'Cost & Contract',        done: !!sc['pjm-sec-cost-contract'] },
+          { num: 16, id: 'pjm-sec-general',         label: 'General Comments',       done: !!sc['pjm-sec-general'] },
+          { num: 17, id: 'pjm-sec-risk',            label: 'Risk Outcomes',          done: !!sc['pjm-sec-risk'] },
+          { num: 18, id: 'pjm-sec-lessons',         label: 'Lessons Learned',        done: !!sc['pjm-sec-lessons'] },
+          { num: 19, id: 'pjm-sec-shoutouts',       label: 'Shout Outs',             done: !!sc['pjm-sec-shoutouts'] },
         ];
         const doneCount = circles.filter(c => c.done).length;
         return (
@@ -572,6 +623,57 @@ const PostJobMeetingPage: React.FC = () => {
           <StarRating value={summary.overall_rating} onChange={v => setSummary(s => ({ ...s, overall_rating: v as 1|2|3|4|5 }))} />
         </div>
 
+        {/* Case Study — Classification (placed first so AI Generate has full context) */}
+        <div style={{ marginBottom: '1rem' }}>
+          <div style={groupLabelStyle}>Classification</div>
+          <div className="pjm-two-col" style={{ marginBottom: '0.75rem' }}>
+            <div>
+              <label className="pjm-field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                Market
+                {project?.market && !caseStudy.market && <span style={{ fontSize: '0.7rem', color: '#6b7280', fontWeight: 400 }}>auto from project</span>}
+              </label>
+              <select className="pjm-input" value={caseStudy.market || project?.market || ''} onChange={e => setCaseStudy(c => ({ ...c, market: e.target.value }))}>
+                <option value="">Select…</option>
+                {MARKETS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+                {(() => { const v = caseStudy.market || project?.market || ''; return v && !MARKETS.find(m => m.value === v) ? <option value={v}>{v}</option> : null; })()}
+              </select>
+            </div>
+            <div>
+              <label className="pjm-field-label">Project Size</label>
+              <select className="pjm-input" value={caseStudy.project_size || ''} onChange={e => setCaseStudy(c => ({ ...c, project_size: e.target.value }))}>
+                <option value="">Select…</option>
+                <option value="Small">Small (&lt;$1M)</option>
+                <option value="Medium">Medium ($1M–$5M)</option>
+                <option value="Large">Large ($5M+)</option>
+              </select>
+            </div>
+          </div>
+          <div className="pjm-two-col">
+            <div>
+              <label className="pjm-field-label">Construction Type</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 8px' }}>
+                {CS_CONSTRUCTION_TYPES.map(t => (
+                  <label key={t} style={checkStyle}>
+                    <input type="checkbox" checked={(caseStudy.construction_type || []).includes(t)} onChange={() => setCaseStudy(c => ({ ...c, construction_type: toggleArr(c.construction_type, t) }))} />
+                    {t}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="pjm-field-label">Services Provided</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 8px' }}>
+                {CS_SERVICES.map(s => (
+                  <label key={s} style={checkStyle}>
+                    <input type="checkbox" checked={(caseStudy.services_provided || []).includes(s)} onChange={() => setCaseStudy(c => ({ ...c, services_provided: toggleArr(c.services_provided, s) }))} />
+                    {s}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* Case Study — Story */}
         <div style={{ marginBottom: '1rem' }}>
           <div style={{ ...groupLabelStyle, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -629,57 +731,6 @@ const PostJobMeetingPage: React.FC = () => {
           <div>
             <label className="pjm-field-label">Results <span style={{ color: '#dc2626' }}>*</span></label>
             <textarea className="pjm-textarea" rows={3} value={caseStudy.results || ''} placeholder="Measurable outcomes, on-time delivery, cost performance, client satisfaction…" onChange={e => setCaseStudy(c => ({ ...c, results: e.target.value }))} />
-          </div>
-        </div>
-
-        {/* Case Study — Classification */}
-        <div style={{ marginBottom: '1rem' }}>
-          <div style={groupLabelStyle}>Classification</div>
-          <div className="pjm-two-col" style={{ marginBottom: '0.75rem' }}>
-            <div>
-              <label className="pjm-field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                Market
-                {project?.market && !caseStudy.market && <span style={{ fontSize: '0.7rem', color: '#6b7280', fontWeight: 400 }}>auto from project</span>}
-              </label>
-              <select className="pjm-input" value={caseStudy.market || project?.market || ''} onChange={e => setCaseStudy(c => ({ ...c, market: e.target.value }))}>
-                <option value="">Select…</option>
-                {MARKETS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-                {(() => { const v = caseStudy.market || project?.market || ''; return v && !MARKETS.find(m => m.value === v) ? <option value={v}>{v}</option> : null; })()}
-              </select>
-            </div>
-            <div>
-              <label className="pjm-field-label">Project Size</label>
-              <select className="pjm-input" value={caseStudy.project_size || ''} onChange={e => setCaseStudy(c => ({ ...c, project_size: e.target.value }))}>
-                <option value="">Select…</option>
-                <option value="Small">Small (&lt;$1M)</option>
-                <option value="Medium">Medium ($1M–$5M)</option>
-                <option value="Large">Large ($5M+)</option>
-              </select>
-            </div>
-          </div>
-          <div className="pjm-two-col">
-            <div>
-              <label className="pjm-field-label">Construction Type</label>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 8px' }}>
-                {CS_CONSTRUCTION_TYPES.map(t => (
-                  <label key={t} style={checkStyle}>
-                    <input type="checkbox" checked={(caseStudy.construction_type || []).includes(t)} onChange={() => setCaseStudy(c => ({ ...c, construction_type: toggleArr(c.construction_type, t) }))} />
-                    {t}
-                  </label>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="pjm-field-label">Services Provided</label>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 8px' }}>
-                {CS_SERVICES.map(s => (
-                  <label key={s} style={checkStyle}>
-                    <input type="checkbox" checked={(caseStudy.services_provided || []).includes(s)} onChange={() => setCaseStudy(c => ({ ...c, services_provided: toggleArr(c.services_provided, s) }))} />
-                    {s}
-                  </label>
-                ))}
-              </div>
-            </div>
           </div>
         </div>
 
@@ -1122,6 +1173,7 @@ const PostJobMeetingPage: React.FC = () => {
             return (
               <tr key={m.id}>
                 <td style={{ fontWeight: 500, fontSize: '0.85rem' }}>{m.name}</td>
+                <td />
                 <td>
                   <select value={m.role || ''} onChange={e => updateMember(idx, { role: e.target.value })} style={teamSelectStyle}>
                     <option value="">—</option>
@@ -1159,100 +1211,106 @@ const PostJobMeetingPage: React.FC = () => {
             );
           };
 
+          {/* Build trade groups for field crew */}
+          const roleOrderMap = new Map<string, number>(ASSIGNMENT_ROLES.map((r, i) => [r, i]));
+          const sortFn = (a: PostTeamMemberReview, b: PostTeamMemberReview) =>
+            (roleOrderMap.get(a.role) ?? 999) - (roleOrderMap.get(b.role) ?? 999);
+          const tradeGroups: { label: string; rows: PostTeamMemberReview[] }[] = [];
+          const seenTrades = new Set<string>();
+          for (const trade of ASSIGNMENT_TRADES) {
+            const rows = fieldMembers.filter(m => m.trade === trade).sort(sortFn);
+            if (rows.length) { tradeGroups.push({ label: trade, rows }); seenTrades.add(trade); }
+          }
+          const otherTrades = [...new Set(fieldMembers.filter(m => m.trade && !seenTrades.has(m.trade)).map(m => m.trade!))];
+          for (const trade of otherTrades) {
+            tradeGroups.push({ label: trade, rows: fieldMembers.filter(m => m.trade === trade).sort(sortFn) });
+          }
+          const noTrade = fieldMembers.filter(m => !m.trade).sort(sortFn);
+          if (noTrade.length) tradeGroups.push({ label: 'Unassigned', rows: noTrade });
+
+          const groupBandStyle: React.CSSProperties = {
+            background: '#f1f5f9', fontSize: '0.7rem', fontWeight: 700, color: '#475569',
+            textTransform: 'uppercase', letterSpacing: '0.06em',
+            padding: '0.35rem 0.5rem', borderBottom: '1px solid #e2e8f0',
+          };
+          const tradeBandStyle: React.CSSProperties = {
+            fontSize: '0.72rem', fontWeight: 600, color: '#6b7280',
+            padding: '0.25rem 0.5rem 0.25rem 0.75rem', borderBottom: '1px solid #f1f5f9',
+          };
+
           return (
             <div style={{ marginBottom: '1rem' }}>
-              {/* Office / Management */}
-              <div style={groupLabelStyle}>Office / Management</div>
-              <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
-                <thead><tr><th>Name</th><th style={{ width: 160 }}>Role</th><th style={{ width: 120 }}>Rating</th><th>Notes</th><th style={{ width: 32 }} /></tr></thead>
-                <tbody>{mgmtMembers.map(m => mgmtRow(m))}</tbody>
+              {/* Single unified table — one colgroup controls all column widths */}
+              <table className="pjm-detail-table" style={{ marginBottom: '0.75rem' }}>
+                <colgroup>
+                  <col /><col style={{ width: 130 }} /><col style={{ width: 160 }} /><col style={{ width: 120 }} /><col /><col style={{ width: 32 }} />
+                </colgroup>
+                <thead><tr><th>Name</th><th>Trade</th><th>Role</th><th>Rating</th><th>Notes</th><th /></tr></thead>
+                <tbody>
+                  {/* Office / Management group */}
+                  <tr><td colSpan={6} style={groupBandStyle}>Office / Management</td></tr>
+                  {mgmtMembers.map(m => mgmtRow(m))}
+                  {/* Field Crew group */}
+                  <tr><td colSpan={6} style={{ ...groupBandStyle, borderTop: '2px solid #cbd5e1' }}>Field Crew</td></tr>
+                  {tradeGroups.flatMap(({ label, rows }) => [
+                    <tr key={`tg-${label}`}><td colSpan={6} style={tradeBandStyle}>{label}</td></tr>,
+                    ...rows.map(m => fieldRow(m)),
+                  ])}
+                </tbody>
               </table>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: '1.25rem' }}>
-                <span style={{ fontSize: '12px', color: '#6b7280', whiteSpace: 'nowrap' }}>+ Add:</span>
-                <SearchableSelect
-                  options={employeeOptions}
-                  value={addMgmtValue}
-                  onChange={val => {
-                    if (!val) return;
-                    const emp = allEmployees.find(e => String(e.id) === val);
-                    if (!emp) return;
-                    setTeamPerf(tp => ({
-                      ...tp,
-                      members: [...(tp.members || []), {
-                        id: uid(),
-                        name: `${emp.first_name} ${emp.last_name}`,
-                        role: 'Project Manager',
-                        employee_id: emp.id,
-                      }],
-                    }));
-                    setAddMgmtValue('');
-                  }}
-                  placeholder="Search employees…"
-                  style={{ width: 260 }}
-                />
-              </div>
 
-              {/* Field Crew — grouped by trade */}
-              <div style={groupLabelStyle}>Field Crew</div>
-              {(() => {
-                const fieldHead = (
-                  <thead><tr><th>Name</th><th style={{ width: 130 }}>Trade</th><th style={{ width: 140 }}>Role</th><th style={{ width: 120 }}>Rating</th><th>Notes</th><th style={{ width: 32 }} /></tr></thead>
-                );
-                const roleOrder = new Map<string, number>(ASSIGNMENT_ROLES.map((r, i) => [r, i]));
-                const sortByRole = (a: PostTeamMemberReview, b: PostTeamMemberReview) =>
-                  (roleOrder.get(a.role) ?? 999) - (roleOrder.get(b.role) ?? 999);
-
-                const tradeGroups: { label: string; rows: PostTeamMemberReview[] }[] = [];
-                const seen = new Set<string>();
-                // Known trades first (preserves ASSIGNMENT_TRADES order)
-                for (const trade of ASSIGNMENT_TRADES) {
-                  const rows = fieldMembers.filter(m => m.trade === trade).sort(sortByRole);
-                  if (rows.length) { tradeGroups.push({ label: trade, rows }); seen.add(trade); }
-                }
-                // Any unknown/custom trades
-                const otherTrades = [...new Set(fieldMembers.filter(m => m.trade && !seen.has(m.trade)).map(m => m.trade!))];
-                for (const trade of otherTrades) {
-                  tradeGroups.push({ label: trade, rows: fieldMembers.filter(m => m.trade === trade).sort(sortByRole) });
-                }
-                // No trade
-                const noTrade = fieldMembers.filter(m => !m.trade).sort(sortByRole);
-                if (noTrade.length) tradeGroups.push({ label: 'Unassigned', rows: noTrade });
-
-                return tradeGroups.map(({ label, rows }) => (
-                  <div key={label} style={{ marginBottom: '0.75rem' }}>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 600, color: '#6b7280', marginBottom: '0.25rem', paddingLeft: 2 }}>{label}</div>
-                    <table className="pjm-detail-table">
-                      {fieldHead}
-                      <tbody>{rows.map(m => fieldRow(m))}</tbody>
-                    </table>
-                  </div>
-                ));
-              })()}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: '12px', color: '#6b7280', whiteSpace: 'nowrap' }}>+ Add:</span>
-                <SearchableSelect
-                  options={employeeOptions}
-                  value={addFieldValue}
-                  onChange={val => {
-                    if (!val) return;
-                    const emp = allEmployees.find(e => String(e.id) === val);
-                    if (!emp) return;
-                    const snap = snapshot?.team.find(m => m.emp_id === emp.id);
-                    setTeamPerf(tp => ({
-                      ...tp,
-                      members: [...(tp.members || []), {
-                        id: uid(),
-                        name: `${emp.first_name} ${emp.last_name}`,
-                        role: snap?.role || '',
-                        trade: snap?.trade || undefined,
-                        employee_id: emp.id,
-                      }],
-                    }));
-                    setAddFieldValue('');
-                  }}
-                  placeholder="Search employees…"
-                  style={{ width: 260 }}
-                />
+              {/* Add buttons */}
+              <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: '12px', color: '#6b7280', whiteSpace: 'nowrap' }}>+ Management:</span>
+                  <SearchableSelect
+                    options={employeeOptions}
+                    value={addMgmtValue}
+                    onChange={val => {
+                      if (!val) return;
+                      const emp = allEmployees.find(e => String(e.id) === val);
+                      if (!emp) return;
+                      setTeamPerf(tp => ({
+                        ...tp,
+                        members: [...(tp.members || []), {
+                          id: uid(),
+                          name: `${emp.first_name} ${emp.last_name}`,
+                          role: 'Project Manager',
+                          employee_id: emp.id,
+                        }],
+                      }));
+                      setAddMgmtValue('');
+                    }}
+                    placeholder="Search employees…"
+                    style={{ width: 260 }}
+                  />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: '12px', color: '#6b7280', whiteSpace: 'nowrap' }}>+ Field Crew:</span>
+                  <SearchableSelect
+                    options={employeeOptions}
+                    value={addFieldValue}
+                    onChange={val => {
+                      if (!val) return;
+                      const emp = allEmployees.find(e => String(e.id) === val);
+                      if (!emp) return;
+                      const snap = snapshot?.team.find(m => m.emp_id === emp.id);
+                      setTeamPerf(tp => ({
+                        ...tp,
+                        members: [...(tp.members || []), {
+                          id: uid(),
+                          name: `${emp.first_name} ${emp.last_name}`,
+                          role: snap?.role || '',
+                          trade: snap?.trade || undefined,
+                          employee_id: emp.id,
+                        }],
+                      }));
+                      setAddFieldValue('');
+                    }}
+                    placeholder="Search employees…"
+                    style={{ width: 260 }}
+                  />
+                </div>
               </div>
             </div>
           );
@@ -1351,7 +1409,7 @@ const PostJobMeetingPage: React.FC = () => {
         </div>
       </Section>
 
-      {/* Meeting Notes Sections — item + explanation tables */}
+      {/* Meeting Notes Sections 6-12 — item + explanation tables */}
       {([
         { key: 'uncontrollable_issues', label: 'Uncontrollable Issues',    id: 'pjm-sec-uncontrollable' },
         { key: 'safety_discussion',     label: 'Safety',                   id: 'pjm-sec-safety' },
@@ -1360,9 +1418,7 @@ const PostJobMeetingPage: React.FC = () => {
         { key: 'virtual_construction',  label: 'Virtual Construction',     id: 'pjm-sec-virtual' },
         { key: 'tool_crib',             label: 'Tool Crib',                id: 'pjm-sec-tool-crib' },
         { key: 'estimating',            label: 'Estimating',               id: 'pjm-sec-estimating' },
-        { key: 'warranty_service',      label: 'Warranty and Service',     id: 'pjm-sec-warranty' },
-        { key: 'cost_contract_review',  label: 'Cost and Contract Review', id: 'pjm-sec-cost-contract' },
-      ] as { key: keyof Pick<typeof summary, 'uncontrollable_issues' | 'safety_discussion' | 'schedule_procurement' | 'logistics' | 'virtual_construction' | 'tool_crib' | 'estimating' | 'warranty_service' | 'cost_contract_review'>; label: string; id: string }[]).map(({ key, label, id }, sIdx) => {
+      ] as { key: keyof Pick<typeof summary, 'uncontrollable_issues' | 'safety_discussion' | 'schedule_procurement' | 'logistics' | 'virtual_construction' | 'tool_crib' | 'estimating'>; label: string; id: string }[]).map(({ key, label, id }, sIdx) => {
         const items = (summary[key] as PostMeetingNoteItem[] | undefined) || [];
         const addItem = () => setSummary(s => ({ ...s, [key]: [...((s[key] as PostMeetingNoteItem[]) || []), { id: uid(), item: '', explanation: '' }] }));
         const updateItem = (i: number, field: 'item' | 'explanation', val: string) =>
@@ -1412,8 +1468,95 @@ const PostJobMeetingPage: React.FC = () => {
         );
       })}
 
+      {/* Vendors */}
+      <Section title="Vendors" sub="Vendor performance during the project" defaultOpen id="pjm-sec-vendors" num={13}>
+        <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
+          <thead>
+            <tr>
+              <th style={{ width: '30%' }}>Vendor Name</th>
+              <th style={{ width: 120 }}>Rating</th>
+              <th>Comments</th>
+              <th style={{ width: 32 }}></th>
+            </tr>
+          </thead>
+          <tbody>
+            {(vendors.items || []).map((v, i) => (
+              <tr key={v.id}>
+                <td><input type="text" className="pjm-input" value={v.name} placeholder="Vendor name…" onChange={e => setVendors(vs => ({ ...vs, items: (vs.items || []).map((r, j) => j === i ? { ...r, name: e.target.value } : r) }))} /></td>
+                <td><StarRating value={v.rating} onChange={val => setVendors(vs => ({ ...vs, items: (vs.items || []).map((r, j) => j === i ? { ...r, rating: val as 1|2|3|4|5 } : r) }))} /></td>
+                <td><input type="text" className="pjm-input" value={v.comments || ''} placeholder="Comments…" onChange={e => setVendors(vs => ({ ...vs, items: (vs.items || []).map((r, j) => j === i ? { ...r, comments: e.target.value } : r) }))} /></td>
+                <td><button className="pjm-btn-icon" onClick={() => setVendors(vs => ({ ...vs, items: (vs.items || []).filter((_, j) => j !== i) }))}><TrashIcon /></button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="pjm-add-row-bar">
+          <button className="pjm-btn-ghost" onClick={() => setVendors(vs => ({ ...vs, items: [...(vs.items || []), { id: uid(), name: '', rating: undefined, comments: '' }] }))}>+ Add Vendor</button>
+        </div>
+        <div className="pjm-section-actions">
+          {updateSection.isPending && updateSection.variables?.section === 'vendors' && <span className="pjm-saving">Saving…</span>}
+          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-vendors', 'vendors', vendors)} style={{ background: sectionCompletion['pjm-sec-vendors'] ? '#16a34a' : undefined }}>
+            {sectionCompletion['pjm-sec-vendors'] ? '✓ Completed' : 'Mark Complete'}
+          </button>
+        </div>
+      </Section>
+
+      {/* Meeting Notes Sections 14-15 — item + explanation tables */}
+      {([
+        { key: 'warranty_service',      label: 'Warranty and Service',     id: 'pjm-sec-warranty' },
+        { key: 'cost_contract_review',  label: 'Cost and Contract Review', id: 'pjm-sec-cost-contract' },
+      ] as { key: keyof Pick<typeof summary, 'warranty_service' | 'cost_contract_review'>; label: string; id: string }[]).map(({ key, label, id }, sIdx) => {
+        const items = (summary[key] as PostMeetingNoteItem[] | undefined) || [];
+        const addItem = () => setSummary(s => ({ ...s, [key]: [...((s[key] as PostMeetingNoteItem[]) || []), { id: uid(), item: '', explanation: '' }] }));
+        const updateItem = (i: number, field: 'item' | 'explanation', val: string) =>
+          setSummary(s => ({ ...s, [key]: ((s[key] as PostMeetingNoteItem[]) || []).map((r, j) => j === i ? { ...r, [field]: val } : r) }));
+        const removeItem = (i: number) =>
+          setSummary(s => ({ ...s, [key]: ((s[key] as PostMeetingNoteItem[]) || []).filter((_, j) => j !== i) }));
+        return (
+          <Section key={key} title={label} defaultOpen id={id} num={14 + sIdx}>
+            <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
+              <thead>
+                <tr>
+                  <th style={{ width: '30%' }}>Item</th>
+                  <th>Explanation</th>
+                  <th style={{ width: 32 }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((row, i) => (
+                  <tr key={row.id}>
+                    <td><input type="text" value={row.item} placeholder="Topic or item…" onChange={e => updateItem(i, 'item', e.target.value)} /></td>
+                    <td className="pjm-td-explanation">
+                      <textarea
+                        value={row.explanation}
+                        placeholder="Details or explanation…"
+                        rows={1}
+                        onChange={e => { updateItem(i, 'explanation', e.target.value); }}
+                        onInput={e => { const t = e.target as HTMLTextAreaElement; t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }}
+                        ref={el => { if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }}
+                      />
+                    </td>
+                    <td style={{ verticalAlign: 'top', paddingTop: '0.4rem' }}><button className="pjm-btn-icon" onClick={() => removeItem(i)}><TrashIcon /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="pjm-add-row-bar">
+              <button className="pjm-btn-ghost" onClick={addItem}>+ Add Item</button>
+            </div>
+            <div className="pjm-section-actions">
+              {updateSection.isPending && updateSection.variables?.section === 'project_summary' && <span className="pjm-saving">Saving…</span>}
+              <button className="pjm-btn-save" onClick={() => markComplete(id, 'project_summary', summary)}
+                style={{ background: sectionCompletion[id] ? '#16a34a' : undefined }}>
+                {sectionCompletion[id] ? '✓ Completed' : 'Mark Complete'}
+              </button>
+            </div>
+          </Section>
+        );
+      })}
+
       {/* General Comments — free-text */}
-      <Section title="General Comments" defaultOpen id="pjm-sec-general" num={15}>
+      <Section title="General Comments" defaultOpen id="pjm-sec-general" num={16}>
         <textarea className="pjm-textarea" rows={5} value={summary.meeting_notes || ''} onChange={e => setSummary(s => ({ ...s, meeting_notes: e.target.value }))} />
         <div className="pjm-section-actions">
           {updateSection.isPending && updateSection.variables?.section === 'project_summary' && <span className="pjm-saving">Saving…</span>}
@@ -1425,7 +1568,7 @@ const PostJobMeetingPage: React.FC = () => {
       </Section>
 
       {/* Risk Outcomes */}
-      <Section title="Risk Outcomes" sub="How identified risks and opportunities played out" defaultOpen id="pjm-sec-risk" num={16}>
+      <Section title="Risk Outcomes" sub="How identified risks and opportunities played out" defaultOpen id="pjm-sec-risk" num={17}>
         <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
           <thead>
             <tr>
@@ -1472,7 +1615,7 @@ const PostJobMeetingPage: React.FC = () => {
       </Section>
 
       {/* Lessons Learned */}
-      <Section title="Lessons Learned" sub="What went well, what to improve, and recommendations for future projects" defaultOpen id="pjm-sec-lessons" num={17}>
+      <Section title="Lessons Learned" sub="What went well, what to improve, and recommendations for future projects" defaultOpen id="pjm-sec-lessons" num={18}>
         {/* What Went Well */}
         <div style={{ marginBottom: '1.25rem' }}>
           <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#065f46', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
@@ -1524,6 +1667,39 @@ const PostJobMeetingPage: React.FC = () => {
           <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-lessons', 'lessons_learned', lessons)}
             style={{ background: sectionCompletion['pjm-sec-lessons'] ? '#16a34a' : undefined }}>
             {sectionCompletion['pjm-sec-lessons'] ? '✓ Completed' : 'Mark Complete'}
+          </button>
+        </div>
+      </Section>
+
+      {/* Shout Outs */}
+      <Section title="Shout Outs" sub="Recognize employees who performed exceptionally" defaultOpen id="pjm-sec-shoutouts" num={19}>
+        <table className="pjm-detail-table" style={{ marginBottom: '0.5rem' }}>
+          <thead>
+            <tr>
+              <th style={{ width: '25%' }}>Name</th>
+              <th style={{ width: '20%' }}>Role / Trade</th>
+              <th>Recognition</th>
+              <th style={{ width: 32 }}></th>
+            </tr>
+          </thead>
+          <tbody>
+            {(shoutOuts.items || []).map((s, i) => (
+              <tr key={s.id}>
+                <td><input type="text" className="pjm-input" value={s.name} placeholder="Employee name…" onChange={e => setShoutOuts(so => ({ ...so, items: (so.items || []).map((r, j) => j === i ? { ...r, name: e.target.value } : r) }))} /></td>
+                <td><input type="text" className="pjm-input" value={s.role || ''} placeholder="Role or trade…" onChange={e => setShoutOuts(so => ({ ...so, items: (so.items || []).map((r, j) => j === i ? { ...r, role: e.target.value } : r) }))} /></td>
+                <td><input type="text" className="pjm-input" value={s.notes || ''} placeholder="Why they're being recognized…" onChange={e => setShoutOuts(so => ({ ...so, items: (so.items || []).map((r, j) => j === i ? { ...r, notes: e.target.value } : r) }))} /></td>
+                <td><button className="pjm-btn-icon" onClick={() => setShoutOuts(so => ({ ...so, items: (so.items || []).filter((_, j) => j !== i) }))}><TrashIcon /></button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="pjm-add-row-bar">
+          <button className="pjm-btn-ghost" onClick={() => setShoutOuts(so => ({ ...so, items: [...(so.items || []), { id: uid(), name: '', role: '', notes: '' }] }))}>+ Add Shout Out</button>
+        </div>
+        <div className="pjm-section-actions">
+          {updateSection.isPending && updateSection.variables?.section === 'shout_outs' && <span className="pjm-saving">Saving…</span>}
+          <button className="pjm-btn-save" onClick={() => markComplete('pjm-sec-shoutouts', 'shout_outs', shoutOuts)} style={{ background: sectionCompletion['pjm-sec-shoutouts'] ? '#16a34a' : undefined }}>
+            {sectionCompletion['pjm-sec-shoutouts'] ? '✓ Completed' : 'Mark Complete'}
           </button>
         </div>
       </Section>
