@@ -252,8 +252,8 @@ function generatePostJobMeetingPdfHtml({ project, meeting, contract, costByType,
   .page-header .title { font-size: 18px; font-weight: 700; }
   .page-header .subtitle { font-size: 11px; opacity: 0.85; margin-top: 2px; }
   .section { margin-bottom: 16px; break-inside: avoid; }
-  .section-header { background: #1e3a5f; color: white; padding: 6px 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-radius: 4px 4px 0 0; display: flex; align-items: center; gap: 8px; }
-  .sec-num { width: 20px; height: 20px; border-radius: 50%; background: rgba(255,255,255,0.22); display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; flex-shrink: 0; }
+  .section-header { background: #1e3a5f; color: white; padding: 7px 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-radius: 4px 4px 0 0; display: flex; align-items: center; gap: 9px; }
+  .sec-num { width: 22px; height: 22px; border-radius: 50%; background: #f97316; color: #fff; display: inline-block; text-align: center; line-height: 22px; font-size: 11px; font-weight: 800; flex-shrink: 0; }
   .section-body { border: 1px solid #e5e7eb; border-top: none; padding: 10px 12px; border-radius: 0 0 4px 4px; }
   table { width: 100%; border-collapse: collapse; }
   th { background: #f3f4f6; font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 5px 8px; text-align: left; color: #374151; border-bottom: 1px solid #d1d5db; }
