@@ -1313,11 +1313,13 @@ const ProjectFinancials: React.FC = () => {
                     return (
                       <>
                         <tr>
+                          <td colSpan={15} style={{ padding: 0, borderTop: '4px solid #cbd5e1' }} />
+                        </tr>
+                        <tr>
                           <td colSpan={15} style={{
-                            padding: '0.35rem 0.75rem',
+                            padding: '0.5rem 0.75rem 0.4rem',
                             borderBottom: '1px solid #e2e8f0',
-                            borderTop: '2px solid #e2e8f0',
-                            backgroundColor: '#f8fafc',
+                            backgroundColor: '#f1f5f9',
                             fontSize: '0.7rem',
                             fontWeight: 700,
                             color: '#475569',
