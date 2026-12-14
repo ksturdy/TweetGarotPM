@@ -53,6 +53,22 @@ router.post('/:projectId/snapshots', async (req, res) => {
 
     const project = await Project.findByIdAndTenant(Number(projectId), tenantId);
 
+    // Fetch per-trade JTD labor costs from phase codes
+    let tradeCosts = { sm: 0, pf: 0, pl: 0, admin: 0 };
+    try {
+      const costSummary = await VistaData.getPhaseCodeCostSummary(Number(projectId), tenantId);
+      if (costSummary?.labor) {
+        costSummary.labor.forEach(row => {
+          if (row.trade === 'sm') tradeCosts.sm += row.jtd_cost;
+          else if (row.trade === 'pf') tradeCosts.pf += row.jtd_cost;
+          else if (row.trade === 'pl') tradeCosts.pl += row.jtd_cost;
+          else if (row.trade === 'admin') tradeCosts.admin += row.jtd_cost;
+        });
+      }
+    } catch (e) {
+      console.warn('Could not fetch trade costs for snapshot:', e.message);
+    }
+
     // Calculate percent complete (earned / projected revenue)
     const percentComplete = vistaContract.projected_revenue && vistaContract.projected_revenue > 0
       ? vistaContract.earned_revenue / vistaContract.projected_revenue
@@ -148,6 +164,12 @@ router.post('/:projectId/snapshots', async (req, res) => {
         pm_employee_no: vistaContract.employee_number,
         department_code: vistaContract.department_code,
         department_name: vistaContract.linked_department_name,
+
+        // Trade JTD labor costs (from phase codes)
+        sm_cost_jtd: tradeCosts.sm,
+        pf_cost_jtd: tradeCosts.pf,
+        pl_cost_jtd: tradeCosts.pl,
+        admin_cost_jtd: tradeCosts.admin,
       }
     };
 

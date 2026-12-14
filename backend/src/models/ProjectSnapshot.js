@@ -32,6 +32,7 @@ const ProjectSnapshot = {
         pl_hours_estimate, pl_hours_jtd, pl_hours_projected,
         total_hours_estimate, total_hours_jtd, total_hours_projected,
         pm_name, pm_employee_no, department_code, department_name,
+        sm_cost_jtd, pf_cost_jtd, pl_cost_jtd, admin_cost_jtd,
         created_by
       ) VALUES (
         $1, $2, $3,
@@ -50,7 +51,8 @@ const ProjectSnapshot = {
         $46, $47, $48,
         $49, $50, $51,
         $52, $53, $54, $55,
-        $56
+        $56, $57, $58, $59,
+        $60
       )
       ON CONFLICT (project_id, snapshot_date)
       DO UPDATE SET
@@ -105,7 +107,11 @@ const ProjectSnapshot = {
         pm_name = EXCLUDED.pm_name,
         pm_employee_no = EXCLUDED.pm_employee_no,
         department_code = EXCLUDED.department_code,
-        department_name = EXCLUDED.department_name
+        department_name = EXCLUDED.department_name,
+        sm_cost_jtd = EXCLUDED.sm_cost_jtd,
+        pf_cost_jtd = EXCLUDED.pf_cost_jtd,
+        pl_cost_jtd = EXCLUDED.pl_cost_jtd,
+        admin_cost_jtd = EXCLUDED.admin_cost_jtd
       RETURNING *`,
       [
         projectId, tenantId, snapshotDate,
@@ -128,6 +134,8 @@ const ProjectSnapshot = {
         vistaData.total_hours_estimate, vistaData.total_hours_jtd, vistaData.total_hours_projected,
         vistaData.pm_name || null, vistaData.pm_employee_no || null,
         vistaData.department_code || null, vistaData.department_name || null,
+        vistaData.sm_cost_jtd ?? null, vistaData.pf_cost_jtd ?? null,
+        vistaData.pl_cost_jtd ?? null, vistaData.admin_cost_jtd ?? null,
         createdBy
       ]
     );

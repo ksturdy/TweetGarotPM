@@ -82,6 +82,12 @@ export interface ProjectSnapshot {
   total_hours_jtd?: number;
   total_hours_projected?: number;
 
+  // Trade JTD labor costs (from phase codes)
+  sm_cost_jtd?: number;
+  pf_cost_jtd?: number;
+  pl_cost_jtd?: number;
+  admin_cost_jtd?: number;
+
   // Metadata
   created_at: string;
   created_by?: number;

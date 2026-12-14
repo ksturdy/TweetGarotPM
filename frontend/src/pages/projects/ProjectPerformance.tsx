@@ -52,7 +52,7 @@ const DEFAULT_CARD_ORDER = [
   'budget-variance',
   'productivity',
   'percent-complete',
-  'gm-vs-complete',
+  'cost-by-trade',
   'est-revenue-cost',
 ];
 
@@ -319,20 +319,40 @@ const ProjectPerformance: React.FC = () => {
     ],
   };
 
-  const gmVsCompleteData = {
+  const costByTradeData = {
     labels: dates,
     datasets: [
       {
-        label: 'GM% × % Complete',
-        data: snapshots.map(s => {
-          const gmPct = (s.gross_profit_percent || 0) * 100;
-          const complete = (s.percent_complete || 0) * 100;
-          return (gmPct * complete) / 100;
-        }),
-        borderColor: '#06b6d4',
-        backgroundColor: 'rgba(6, 182, 212, 0.1)',
+        label: 'Sheet Metal',
+        data: snapshots.map(s => s.sm_cost_jtd || 0),
+        borderColor: '#3b82f6',
+        backgroundColor: 'rgba(59, 130, 246, 0.05)',
         tension: 0.3,
-        fill: true,
+        fill: false,
+      },
+      {
+        label: 'Piping',
+        data: snapshots.map(s => s.pf_cost_jtd || 0),
+        borderColor: '#f59e0b',
+        backgroundColor: 'rgba(245, 158, 11, 0.05)',
+        tension: 0.3,
+        fill: false,
+      },
+      {
+        label: 'Plumbing',
+        data: snapshots.map(s => s.pl_cost_jtd || 0),
+        borderColor: '#10b981',
+        backgroundColor: 'rgba(16, 185, 129, 0.05)',
+        tension: 0.3,
+        fill: false,
+      },
+      {
+        label: 'Admin',
+        data: snapshots.map(s => s.admin_cost_jtd || 0),
+        borderColor: '#8b5cf6',
+        backgroundColor: 'rgba(139, 92, 246, 0.05)',
+        tension: 0.3,
+        fill: false,
       },
     ],
   };
@@ -607,11 +627,11 @@ const ProjectPerformance: React.FC = () => {
       icon: '📅',
       chart: <Line data={percentCompleteByDateData} options={percentCompleteByDateOptions} />,
     },
-    'gm-vs-complete': {
-      title: 'GM% × % Complete',
-      icon: '📈',
-      footnote: 'Higher = better margin vs completion',
-      chart: <Line data={gmVsCompleteData} options={chartOptions} />,
+    'cost-by-trade': {
+      title: 'Cost by Trade',
+      icon: '🏗️',
+      footnote: 'Cumulative JTD labor cost — Sheet Metal, Piping, Plumbing, Admin',
+      chart: <Line data={costByTradeData} options={currencyChartOptions} />,
     },
     'est-revenue-cost': {
       title: 'Est. Revenue vs Projected Cost',

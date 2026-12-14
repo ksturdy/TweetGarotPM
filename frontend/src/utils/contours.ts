@@ -19,60 +19,51 @@ export const contourOptions: { value: ContourType; label: string; icon: string }
 ];
 
 // Generate contour multipliers for distributing work over N months.
-// All non-flat contours use sin(π·position) as an envelope so they reach 0
-// at the first and last month (position = 0 and position = 1).
+// Uses Gaussian/floor-based formulas that are always positive — matching the
+// ProjectFinancials labor distribution so both views produce the same numbers.
 export const getContourMultipliers = (months: number, contour: ContourType): number[] => {
   const multipliers: number[] = [];
 
   for (let i = 0; i < months; i++) {
-    const x = months > 1 ? i / (months - 1) : 0.5; // 0 → 1
-    const env = Math.sin(x * Math.PI); // base envelope: 0 at both ends, 1 at center
+    const pos = months > 1 ? i / (months - 1) : 0.5; // 0 → 1
     let weight: number;
 
     switch (contour) {
       case 'front':
-        // Peaks at ~30%, tapers to 0 at both ends
-        weight = env * Math.exp(-x * 2);
+        weight = 2 - pos * 1.5;
         break;
       case 'back':
-        // Peaks at ~70%, 0 at both ends
-        weight = env * Math.exp(-(1 - x) * 2);
+        weight = 0.5 + pos * 1.5;
         break;
       case 'bell':
-        // Symmetric bell, 0 at both ends
-        weight = env;
+        weight = Math.exp(-Math.pow((pos - 0.5) * 3, 2)) * 1.5 + 0.5;
         break;
       case 'turtle':
-        // Very broad/flat top, 0 at both ends
-        weight = Math.pow(env, 0.3);
+        weight = Math.exp(-Math.pow((pos - 0.5) * 2, 2)) * 0.8 + 0.6;
         break;
-      case 'double':
-        // Two equal humps, 0 at start/center/end
-        weight = 0.5 - 0.5 * Math.cos(x * 4 * Math.PI);
+      case 'double': {
+        const p1 = Math.exp(-Math.pow((pos - 0.25) * 5, 2));
+        const p2 = Math.exp(-Math.pow((pos - 0.75) * 5, 2));
+        weight = (p1 + p2) * 0.8 + 0.4;
         break;
+      }
       case 'early':
-        // Sharp peak at ~20%, long tail to 0
-        weight = env * Math.exp(-x * 4);
+        weight = Math.exp(-Math.pow((pos - 0.2) * 4, 2)) * 1.8 + 0.2;
         break;
       case 'late':
-        // Long lead-in, sharp peak at ~80%
-        weight = env * Math.exp(-(1 - x) * 4);
+        weight = Math.exp(-Math.pow((pos - 0.8) * 4, 2)) * 1.8 + 0.2;
         break;
       case 'scurve':
-        // Steeper bell — represents S-curve spending rate
-        weight = Math.pow(env, 1.5);
+        weight = Math.exp(-Math.pow((pos - 0.5) * 2.5, 2)) * 1.2 + 0.4;
         break;
       case 'rampup':
-        // Linear ramp from light (0.1) to heavy (2.0)
-        weight = 0.1 + x * 1.9;
+        weight = 0.1 + pos * 1.9;
         break;
       case 'rampdown':
-        // Linear ramp from heavy (2.0) to light (0.1) — never reaches 0 so last month stays non-zero
-        weight = 2.0 - x * 1.9;
+        weight = 2.0 - pos * 1.9;
         break;
       case 'gradual':
-        // Gentle sin² bell — softer than bell
-        weight = env * env;
+        weight = Math.pow(Math.sin(pos * Math.PI), 2) * 1.5 + 0.2;
         break;
       case 'flat':
       default:
@@ -83,7 +74,7 @@ export const getContourMultipliers = (months: number, contour: ContourType): num
   }
 
   const sum = multipliers.reduce((a, b) => a + b, 0);
-  if (sum === 0) return multipliers.map(() => 1); // edge case: fallback to flat
+  if (sum === 0) return multipliers.map(() => 1);
   return multipliers.map(w => (w / sum) * months);
 };
 

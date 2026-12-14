@@ -146,6 +146,13 @@ function parseDurToDays(s: string): number | null {
 const toIso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+// Parse ISO date strings as local midnight — avoids UTC-to-local timezone shift
+// that causes new Date("2026-12-01") to evaluate to Nov 30 in UTC-5/6.
+const parseIsoLocal = (iso: string): Date => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+};
+
 function distributeMonthly(
   remaining: number | null,
   startDate: string | null,
@@ -154,7 +161,7 @@ function distributeMonthly(
   allMonths: Date[]
 ): number[] {
   if (!remaining || !startDate || !endDate) return allMonths.map(() => 0);
-  const start = new Date(startDate), end = new Date(endDate);
+  const start = parseIsoLocal(startDate), end = parseIsoLocal(endDate);
   const segIdx: number[] = [];
   allMonths.forEach((m, i) => {
     const mEnd = new Date(m.getFullYear(), m.getMonth() + 1, 1);
@@ -1122,14 +1129,22 @@ const CostTypeSchedule: React.FC<Props> = ({
   const totalRem = costs.reduce((s, c) => s + (safeN(c.projected_cost) - safeN(c.jtd_cost)), 0);
 
   // ── Timeline ──────────────────────────────────────────────────────────────
-  const allStarts = segments.map(s => s.start_date ? new Date(s.start_date.slice(0, 10)).getTime() : null).filter(Boolean) as number[];
-  const allEnds   = segments.map(s => s.end_date   ? new Date(s.end_date.slice(0, 10)).getTime()   : null).filter(Boolean) as number[];
-  const tStart = allStarts.length ? Math.min(...allStarts) : Date.now();
-  const tEnd   = allEnds.length   ? Math.max(...allEnds)   : tStart + 365 * 86400000;
+  // Extract year/month directly from ISO strings to avoid UTC→local timezone shift
+  // (new Date("2026-12-01") = local Nov 30 in UTC-5/6, which breaks the month range).
+  const toYM = (iso: string): number => {
+    const [y, m] = iso.split('-').map(Number);
+    return y * 12 + (m - 1);
+  };
+  const allStartsYM = segments.flatMap(s => s.start_date ? [toYM(s.start_date)] : []);
+  const allEndsYM   = segments.flatMap(s => s.end_date   ? [toYM(s.end_date)]   : []);
+  const now = new Date();
+  const startYM = allStartsYM.length ? Math.min(...allStartsYM) : now.getFullYear() * 12 + now.getMonth();
+  const endYM   = allEndsYM.length   ? Math.max(...allEndsYM)   : startYM + 12;
 
   const allMonths: Date[] = [];
-  const mCur = new Date(tStart); mCur.setDate(1);
-  while (mCur.getTime() <= tEnd) { allMonths.push(new Date(mCur)); mCur.setMonth(mCur.getMonth() + 1); }
+  for (let ym = startYM; ym <= endYM; ym++) {
+    allMonths.push(new Date(Math.floor(ym / 12), ym % 12, 1));
+  }
   const colWidth   = Math.max(52, Math.min(90, Math.floor(600 / (allMonths.length || 1))));
   const firstMonth = allMonths[0] ?? null;
   const totalW     = allMonths.length * colWidth;
@@ -1607,8 +1622,8 @@ const CostTypeSchedule: React.FC<Props> = ({
 
               {/* Aligned master row — draggable/resizable, mirrors to all segments */}
               {alignPhases && (() => {
-                const masterStartDate = alignedStart ? new Date(alignedStart) : null;
-                const masterEndDate   = alignedEnd   ? new Date(alignedEnd)   : null;
+                const masterStartDate = alignedStart ? parseIsoLocal(alignedStart) : null;
+                const masterEndDate   = alignedEnd   ? parseIsoLocal(alignedEnd)   : null;
                 const mBarLeft  = masterStartDate && firstMonth ? dateToX(masterStartDate, firstMonth, colWidth) + 2 : 0;
                 const mBarWidth = masterEndDate && masterStartDate && firstMonth
                   ? Math.max(0, dateToX(masterEndDate, firstMonth, colWidth) + colWidth / new Date(masterEndDate.getFullYear(), masterEndDate.getMonth() + 1, 0).getDate() - mBarLeft)
@@ -1687,11 +1702,11 @@ const CostTypeSchedule: React.FC<Props> = ({
                 const isActive   = activeKeys.includes(def.key);
 
                 const startDate = alignPhases && alignedStart
-                  ? new Date(alignedStart)
-                  : (seg?.start_date ? new Date(seg.start_date.slice(0, 10)) : null);
+                  ? parseIsoLocal(alignedStart)
+                  : (seg?.start_date ? parseIsoLocal(seg.start_date) : null);
                 const endDate = alignPhases && alignedEnd
-                  ? new Date(alignedEnd)
-                  : (seg?.end_date ? new Date(seg.end_date.slice(0, 10)) : null);
+                  ? parseIsoLocal(alignedEnd)
+                  : (seg?.end_date ? parseIsoLocal(seg.end_date) : null);
 
                 const today = new Date(); today.setHours(0, 0, 0, 0);
                 const visualStart = startDate && startDate < today ? today : startDate;

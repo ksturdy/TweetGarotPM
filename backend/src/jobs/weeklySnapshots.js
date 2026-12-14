@@ -47,6 +47,22 @@ async function captureAllSnapshots() {
               ? vistaContract.earned_revenue / vistaContract.projected_revenue
               : null;
 
+            // Fetch per-trade JTD labor costs from phase codes
+            let tradeCosts = { sm: 0, pf: 0, pl: 0, admin: 0 };
+            try {
+              const costSummary = await VistaData.getPhaseCodeCostSummary(project.id, tenant.id);
+              if (costSummary?.labor) {
+                costSummary.labor.forEach(row => {
+                  if (row.trade === 'sm') tradeCosts.sm += row.jtd_cost;
+                  else if (row.trade === 'pf') tradeCosts.pf += row.jtd_cost;
+                  else if (row.trade === 'pl') tradeCosts.pl += row.jtd_cost;
+                  else if (row.trade === 'admin') tradeCosts.admin += row.jtd_cost;
+                });
+              }
+            } catch (e) {
+              console.warn(`[Weekly Snapshots] Could not fetch trade costs for project ${project.id}:`, e.message);
+            }
+
             const snapshotData = {
               projectId: project.id,
               tenantId: tenant.id,
@@ -103,6 +119,10 @@ async function captureAllSnapshots() {
                 total_hours_estimate: vistaContract.total_hours_estimate,
                 total_hours_jtd: vistaContract.total_hours_jtd,
                 total_hours_projected: vistaContract.total_hours_projected,
+                sm_cost_jtd: tradeCosts.sm,
+                pf_cost_jtd: tradeCosts.pf,
+                pl_cost_jtd: tradeCosts.pl,
+                admin_cost_jtd: tradeCosts.admin,
               }
             };
 
