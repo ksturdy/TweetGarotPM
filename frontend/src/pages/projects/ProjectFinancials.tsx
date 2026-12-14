@@ -14,6 +14,7 @@ import ContractProjectionStrip from '../../components/projects/ContractProjectio
 import { itemCommentsApi } from '../../services/itemComments';
 import ItemCommentFlyout from '../../components/common/ItemCommentFlyout';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
+import { getContourMultipliers, type ContourType } from '../../utils/contours';
 
 const fmt = (value: number | string | null | undefined): string => {
   if (value === null || value === undefined || value === '') return '-';
@@ -126,33 +127,6 @@ const SRow: React.FC<{ label: string; value: string; highlight?: boolean; valueC
 );
 
 // ── Labor Forecast helpers ────────────────────────────────────────────────────
-
-type ContourType = 'flat'|'front'|'back'|'bell'|'turtle'|'double'|'early'|'late'|'scurve'|'rampup'|'rampdown'|'gradual';
-
-const laborContourMultipliers = (months: number, contour: ContourType): number[] => {
-  const mults: number[] = [];
-  for (let i = 0; i < months; i++) {
-    const pos = months > 1 ? i / (months - 1) : 0.5;
-    let w: number;
-    switch (contour) {
-      case 'front': w = 2 - pos * 1.5; break;
-      case 'back': w = 0.5 + pos * 1.5; break;
-      case 'bell': w = Math.exp(-Math.pow((pos - 0.5) * 3, 2)) * 1.5 + 0.5; break;
-      case 'turtle': w = Math.exp(-Math.pow((pos - 0.5) * 2, 2)) * 0.8 + 0.6; break;
-      case 'double': { const p1 = Math.exp(-Math.pow((pos - 0.25) * 5, 2)); const p2 = Math.exp(-Math.pow((pos - 0.75) * 5, 2)); w = (p1 + p2) * 0.8 + 0.4; break; }
-      case 'early': w = Math.exp(-Math.pow((pos - 0.2) * 4, 2)) * 1.8 + 0.2; break;
-      case 'late': w = Math.exp(-Math.pow((pos - 0.8) * 4, 2)) * 1.8 + 0.2; break;
-      case 'scurve': w = Math.exp(-Math.pow((pos - 0.5) * 2.5, 2)) * 1.2 + 0.4; break;
-      case 'rampup': w = 0.1 + pos * 1.9; break;
-      case 'rampdown': w = 2 - pos * 1.9; break;
-      case 'gradual': w = Math.pow(Math.sin(pos * Math.PI), 2) * 1.5 + 0.2; break;
-      default: w = 1; break;
-    }
-    mults.push(w);
-  }
-  const sum = mults.reduce((a, b) => a + b, 0);
-  return mults.map(w => (w / sum) * months);
-};
 
 const laborAutoContour = (pct: number): ContourType => {
   if (pct < 15) return 'scurve';
@@ -463,7 +437,7 @@ const ProjectFinancials: React.FC = () => {
       const { startOff, endOff, contour } = resolveSegmentWindow(segKey);
       const remMonths = endOff - startOff;
       if (remMonths <= 0) return;
-      const mults = laborContourMultipliers(remMonths, contour);
+      const mults = getContourMultipliers(remMonths, contour);
       const segHPM = (segWeeklyHrs > 0 ? segWeeklyHrs : 40) * 4.33;
       for (let i = 0; i < remMonths; i++) {
         const monthIdx = startOff + i;
@@ -1366,16 +1340,21 @@ const ProjectFinancials: React.FC = () => {
               <div style={{ padding: '0.35rem 0.75rem', borderBottom: '1px solid #e2e8f0', backgroundColor: '#f8fafc' }}>
                 <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Labor Breakdown</span>
               </div>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', tableLayout: 'auto' }}>
                 <thead>
                   <tr style={{ backgroundColor: '#f8fafc' }}>
                     <th style={{ ...thStyle, textAlign: 'left', minWidth: '160px' }}>Trade</th>
                     <th style={thStyle}>Est Hours</th>
-                    <th style={thStyle}>JTD Hours</th>
-                    <th style={thStyle}>Proj Hours</th>
                     <th style={thStyle}>Est Cost</th>
+                    <th style={thStyle}>Prev Week</th>
+                    <th style={thStyle}>JTD Hours</th>
                     <th style={thStyle}>JTD Cost</th>
-                    <th style={thStyle}>Projected Cost</th>
+                    <th style={thStyle}>Variance</th>
+                    <th style={thStyle}>Committed</th>
+                    <th style={thStyle}>Projected @ Compl</th>
+                    <th style={thStyle}>Variance</th>
+                    <th style={thStyle}>Rem Spend</th>
+                    <th style={thStyle}>Change Since Last Projection</th>
                     <th style={thStyle}>Est Rate</th>
                     <th style={thStyle}>JTD Rate</th>
                   </tr>
@@ -1400,7 +1379,10 @@ const ProjectFinancials: React.FC = () => {
                       const label = `${baseLabel}${locSuffix}`;
                       const abbr = TRADE_ABBR[r.trade] || '?';
                       const color = TRADE_COLORS[r.trade] || '#94a3b8';
-                      const projHours = calcProjectedHours(r);
+                      const jtdVariance = r.est_cost - r.jtd_cost;
+                      const projVariance = r.est_cost - r.projected_cost;
+                      const remSpend = r.projected_cost - r.committed_cost - r.jtd_cost;
+                      const changeFromLastProj = r.change_from_last_projection || 0;
                       const estRate = r.est_hours > 0 ? r.est_cost / r.est_hours : 0;
                       const jtdRate = r.jtd_hours > 0 ? r.jtd_cost / r.jtd_hours : 0;
                       return (
@@ -1420,11 +1402,16 @@ const ProjectFinancials: React.FC = () => {
                             {label}
                           </td>
                           <td style={tdStyle}>{fmtNum(r.est_hours)}</td>
-                          <td style={tdStyle}>{fmtNum(r.jtd_hours)}</td>
-                          <td style={{ ...tdStyle, color: getProjectedColor(projHours, r.est_hours), fontWeight: 500 }}>{fmtNum(projHours)}</td>
                           <td style={tdStyle}>{fmt(r.est_cost)}</td>
+                          <td style={tdStyle}>{fmt(r.prior_week_cost)}</td>
+                          <td style={tdStyle}>{fmtNum(r.jtd_hours)}</td>
                           <td style={tdStyle}>{fmt(r.jtd_cost)}</td>
+                          <td style={{ ...tdStyle, color: getVarianceColor(jtdVariance), fontWeight: 500 }}>{fmt(jtdVariance)}</td>
+                          <td style={tdStyle}>{fmt(r.committed_cost)}</td>
                           <td style={{ ...tdStyle, color: getProjectedColor(r.projected_cost, r.est_cost), fontWeight: 600 }}>{fmt(r.projected_cost)}</td>
+                          <td style={{ ...tdStyle, color: getVarianceColor(projVariance), fontWeight: 500 }}>{fmt(projVariance)}</td>
+                          <td style={{ ...tdStyle, fontWeight: 500, color: remSpend > 0 ? '#3b82f6' : remSpend < 0 ? '#ef4444' : undefined }}>{fmt(remSpend)}</td>
+                          <td style={{ ...tdStyle, fontWeight: 500, color: changeFromLastProj > 0 ? '#ef4444' : changeFromLastProj < 0 ? '#10b981' : undefined }}>{fmt(changeFromLastProj)}</td>
                           <td style={tdStyle}>{estRate ? fmtRate(estRate) : '-'}</td>
                           <td style={{ ...tdStyle, color: jtdRate && estRate ? getProjectedColor(jtdRate, estRate) : undefined, fontWeight: 500 }}>{jtdRate ? fmtRate(jtdRate) : '-'}</td>
                         </tr>
@@ -1435,18 +1422,26 @@ const ProjectFinancials: React.FC = () => {
                 <tfoot>
                   {(() => {
                     const lt = costSummary.labor_totals;
-                    const totalProjHours = calcProjectedHours(lt);
+                    const totalJtdVariance = lt.est_cost - lt.jtd_cost;
+                    const totalProjVariance = lt.est_cost - lt.projected_cost;
+                    const totalRemSpend = lt.projected_cost - lt.committed_cost - lt.jtd_cost;
+                    const totalChange = lt.change_from_last_projection || 0;
                     const totalEstRate = lt.est_hours > 0 ? lt.est_cost / lt.est_hours : 0;
                     const totalJtdRate = lt.jtd_hours > 0 ? lt.jtd_cost / lt.jtd_hours : 0;
                     return (
                       <tr style={{ backgroundColor: '#f8fafc' }}>
                         <td style={{ ...tfStyle, textAlign: 'left' }}>Total Labor</td>
                         <td style={tfStyle}>{fmtNum(lt.est_hours)}</td>
-                        <td style={tfStyle}>{fmtNum(lt.jtd_hours)}</td>
-                        <td style={{ ...tfStyle, color: getProjectedColor(totalProjHours, lt.est_hours) }}>{fmtNum(totalProjHours)}</td>
                         <td style={tfStyle}>{fmt(lt.est_cost)}</td>
+                        <td style={tfStyle}>{fmt(lt.prior_week_cost)}</td>
+                        <td style={tfStyle}>{fmtNum(lt.jtd_hours)}</td>
                         <td style={tfStyle}>{fmt(lt.jtd_cost)}</td>
+                        <td style={{ ...tfStyle, color: getVarianceColor(totalJtdVariance) }}>{fmt(totalJtdVariance)}</td>
+                        <td style={tfStyle}>{fmt(lt.committed_cost)}</td>
                         <td style={{ ...tfStyle, color: getProjectedColor(lt.projected_cost, lt.est_cost) }}>{fmt(lt.projected_cost)}</td>
+                        <td style={{ ...tfStyle, color: getVarianceColor(totalProjVariance) }}>{fmt(totalProjVariance)}</td>
+                        <td style={{ ...tfStyle, color: totalRemSpend > 0 ? '#3b82f6' : totalRemSpend < 0 ? '#ef4444' : undefined }}>{fmt(totalRemSpend)}</td>
+                        <td style={{ ...tfStyle, color: totalChange > 0 ? '#ef4444' : totalChange < 0 ? '#10b981' : undefined }}>{fmt(totalChange)}</td>
                         <td style={tfStyle}>{totalEstRate ? fmtRate(totalEstRate) : '-'}</td>
                         <td style={{ ...tfStyle, color: totalJtdRate && totalEstRate ? getProjectedColor(totalJtdRate, totalEstRate) : undefined }}>{totalJtdRate ? fmtRate(totalJtdRate) : '-'}</td>
                       </tr>
