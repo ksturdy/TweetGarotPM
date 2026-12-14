@@ -1162,13 +1162,13 @@ const ProjectFinancials: React.FC = () => {
             </div>
           )}
 
-          {/* ===== COST TYPE TABLE ===== */}
+          {/* ===== COST TYPE + LABOR BREAKDOWN (single table for column alignment) ===== */}
           <div className="card" style={{ padding: 0, overflow: 'auto', marginBottom: '0.75rem' }}>
             {costRows && totals ? (
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', tableLayout: 'auto' }}>
                 <thead>
                   <tr style={{ backgroundColor: '#f8fafc' }}>
-                    <th style={{ ...thStyle, textAlign: 'left', minWidth: '140px' }}>Cost Type</th>
+                    <th style={{ ...thStyle, textAlign: 'left', minWidth: '160px' }}>Cost Type</th>
                     <th style={thStyle}>Est Hours</th>
                     <th style={thStyle}>Est Cost</th>
                     <th style={thStyle}>Prev Week</th>
@@ -1180,6 +1180,8 @@ const ProjectFinancials: React.FC = () => {
                     <th style={thStyle}>Variance</th>
                     <th style={thStyle}>Rem Spend</th>
                     <th style={thStyle}>Change Since Last Projection</th>
+                    <th style={thStyle}>Est Rate</th>
+                    <th style={thStyle}>JTD Rate</th>
                     <th style={{ ...thStyle, width: 36, padding: '0.35rem 0.25rem' }} />
                   </tr>
                 </thead>
@@ -1231,6 +1233,8 @@ const ProjectFinancials: React.FC = () => {
                         <td style={{ ...tdStyle, color: getVarianceColor(projVariance), fontWeight: 500 }}>{fmt(projVariance)}</td>
                         <td style={{ ...tdStyle, fontWeight: 500, color: remSpend > 0 ? '#3b82f6' : remSpend < 0 ? '#ef4444' : undefined }}>{fmt(remSpend)}</td>
                         <td style={{ ...tdStyle, fontWeight: 500, color: changeFromLastProj > 0 ? '#ef4444' : changeFromLastProj < 0 ? '#10b981' : undefined }}>{fmt(changeFromLastProj)}</td>
+                        <td style={tdStyle}>—</td>
+                        <td style={tdStyle}>—</td>
                         <td style={{ padding: '0 2px', width: 36, textAlign: 'center', borderBottom: '1px solid #f1f5f9' }}>
                           <button
                             onClick={(e) => {
@@ -1265,8 +1269,6 @@ const ProjectFinancials: React.FC = () => {
                       </tr>
                     );
                   })}
-                </tbody>
-                <tfoot>
                   <tr style={{ backgroundColor: '#f8fafc' }}>
                     <td style={{ ...tfStyle, textAlign: 'left' }}>Total for Contract</td>
                     <td style={tfStyle}>{totals.est_hours ? fmtNum(totals.est_hours) : '-'}</td>
@@ -1278,15 +1280,117 @@ const ProjectFinancials: React.FC = () => {
                     <td style={tfStyle}>{fmt(totals.committed)}</td>
                     <td style={{ ...tfStyle, color: getProjectedColor(totals.projected, totals.est_cost) }}>{fmt(totals.projected)}</td>
                     <td style={{ ...tfStyle, color: getVarianceColor(totals.est_cost - totals.projected) }}>{fmt(totals.est_cost - totals.projected)}</td>
-                    {(() => { const totalRemSpend = totals.projected - totals.committed - totals.jtd_cost; return (
-                      <td style={{ ...tfStyle, color: totalRemSpend > 0 ? '#3b82f6' : totalRemSpend < 0 ? '#ef4444' : undefined }}>{fmt(totalRemSpend)}</td>
+                    {(() => { const r = totals.projected - totals.committed - totals.jtd_cost; return (
+                      <td style={{ ...tfStyle, color: r > 0 ? '#3b82f6' : r < 0 ? '#ef4444' : undefined }}>{fmt(r)}</td>
                     ); })()}
-                    {(() => { const totalChange = totals.change_from_last_projection; return (
-                      <td style={{ ...tfStyle, color: totalChange > 0 ? '#ef4444' : totalChange < 0 ? '#10b981' : undefined }}>{fmt(totalChange)}</td>
+                    {(() => { const c = totals.change_from_last_projection; return (
+                      <td style={{ ...tfStyle, color: c > 0 ? '#ef4444' : c < 0 ? '#10b981' : undefined }}>{fmt(c)}</td>
                     ); })()}
+                    <td style={tfStyle}>—</td>
+                    <td style={tfStyle}>—</td>
                     <td style={{ ...tfStyle, padding: '0' }} />
                   </tr>
-                </tfoot>
+                  {costSummary && (() => {
+                    const TRADE_ORDER = ['pf', 'sm', 'pl', 'admin', 'other'];
+                    const LOC_ORDER: Record<string, number> = { field: 0, shop: 1, other: 2 };
+                    const TRADE_LABELS: Record<string, string> = { pf: 'Pipefitter (PF)', sm: 'Sheet Metal (SM)', pl: 'Plumbing (PL)', admin: 'Office/Admin', other: 'Other' };
+                    const TRADE_ABBR: Record<string, string> = { pf: 'PF', sm: 'SM', pl: 'PL', admin: 'AD', other: '?' };
+                    const TRADE_COLORS: Record<string, string> = { pf: '#2563eb', sm: '#10b981', pl: '#8b5cf6', admin: '#f59e0b', other: '#94a3b8' };
+                    const laborRows = [...costSummary.labor]
+                      .filter((r: LaborTradeSummary) => r.est_hours > 0 || r.jtd_hours > 0)
+                      .sort((a: LaborTradeSummary, b: LaborTradeSummary) => {
+                        const tDiff = TRADE_ORDER.indexOf(a.trade) - TRADE_ORDER.indexOf(b.trade);
+                        if (tDiff !== 0) return tDiff;
+                        return (LOC_ORDER[a.location] ?? 2) - (LOC_ORDER[b.location] ?? 2);
+                      });
+                    const lt = costSummary.labor_totals;
+                    const totalJtdVariance = lt.est_cost - lt.jtd_cost;
+                    const totalProjVariance = lt.est_cost - lt.projected_cost;
+                    const totalRemSpend = lt.projected_cost - lt.committed_cost - lt.jtd_cost;
+                    const totalChange = lt.change_from_last_projection || 0;
+                    const totalEstRate = lt.est_hours > 0 ? lt.est_cost / lt.est_hours : 0;
+                    const totalJtdRate = lt.jtd_hours > 0 ? lt.jtd_cost / lt.jtd_hours : 0;
+                    return (
+                      <>
+                        <tr>
+                          <td colSpan={15} style={{
+                            padding: '0.35rem 0.75rem',
+                            borderBottom: '1px solid #e2e8f0',
+                            borderTop: '2px solid #e2e8f0',
+                            backgroundColor: '#f8fafc',
+                            fontSize: '0.7rem',
+                            fontWeight: 700,
+                            color: '#475569',
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.05em',
+                          }}>Labor Breakdown</td>
+                        </tr>
+                        {laborRows.map((r: LaborTradeSummary) => {
+                          const baseLabel = TRADE_LABELS[r.trade] || r.trade;
+                          const locSuffix = r.location === 'field' ? ' — Field' : r.location === 'shop' ? ' — Shop' : '';
+                          const label = `${baseLabel}${locSuffix}`;
+                          const abbr = TRADE_ABBR[r.trade] || '?';
+                          const color = TRADE_COLORS[r.trade] || '#94a3b8';
+                          const jtdVariance = r.est_cost - r.jtd_cost;
+                          const projVariance = r.est_cost - r.projected_cost;
+                          const remSpend = r.projected_cost - r.committed_cost - r.jtd_cost;
+                          const changeFromLastProj = r.change_from_last_projection || 0;
+                          const estRate = r.est_hours > 0 ? r.est_cost / r.est_hours : 0;
+                          const jtdRate = r.jtd_hours > 0 ? r.jtd_cost / r.jtd_hours : 0;
+                          return (
+                            <tr
+                              key={`${r.trade}-${r.location}`}
+                              onClick={() => drillIn(1, r.trade)}
+                              style={{ cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
+                              onMouseEnter={e => { (e.currentTarget as HTMLTableRowElement).style.backgroundColor = '#f8fafc'; }}
+                              onMouseLeave={e => { (e.currentTarget as HTMLTableRowElement).style.backgroundColor = ''; }}
+                            >
+                              <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 600 }}>
+                                <span style={{
+                                  display: 'inline-block', width: '1.2rem', height: '1.2rem', lineHeight: '1.2rem',
+                                  textAlign: 'center', borderRadius: '3px', marginRight: '0.4rem',
+                                  backgroundColor: color, color: '#fff', fontSize: '0.55rem', fontWeight: 700,
+                                }}>{abbr}</span>
+                                {label}
+                              </td>
+                              <td style={tdStyle}>{fmtNum(r.est_hours)}</td>
+                              <td style={tdStyle}>{fmt(r.est_cost)}</td>
+                              <td style={tdStyle}>{fmt(r.prior_week_cost)}</td>
+                              <td style={tdStyle}>{fmtNum(r.jtd_hours)}</td>
+                              <td style={tdStyle}>{fmt(r.jtd_cost)}</td>
+                              <td style={{ ...tdStyle, color: getVarianceColor(jtdVariance), fontWeight: 500 }}>{fmt(jtdVariance)}</td>
+                              <td style={tdStyle}>{fmt(r.committed_cost)}</td>
+                              <td style={{ ...tdStyle, color: getProjectedColor(r.projected_cost, r.est_cost), fontWeight: 600 }}>{fmt(r.projected_cost)}</td>
+                              <td style={{ ...tdStyle, color: getVarianceColor(projVariance), fontWeight: 500 }}>{fmt(projVariance)}</td>
+                              <td style={{ ...tdStyle, fontWeight: 500, color: remSpend > 0 ? '#3b82f6' : remSpend < 0 ? '#ef4444' : undefined }}>{fmt(remSpend)}</td>
+                              <td style={{ ...tdStyle, fontWeight: 500, color: changeFromLastProj > 0 ? '#ef4444' : changeFromLastProj < 0 ? '#10b981' : undefined }}>{fmt(changeFromLastProj)}</td>
+                              <td style={tdStyle}>{estRate ? fmtRate(estRate) : '-'}</td>
+                              <td style={{ ...tdStyle, color: jtdRate && estRate ? getProjectedColor(jtdRate, estRate) : undefined, fontWeight: 500 }}>{jtdRate ? fmtRate(jtdRate) : '-'}</td>
+                              <td style={{ padding: '0 2px', width: 36, borderBottom: '1px solid #f1f5f9' }} />
+                            </tr>
+                          );
+                        })}
+                        <tr style={{ backgroundColor: '#f8fafc' }}>
+                          <td style={{ ...tfStyle, textAlign: 'left' }}>Total Labor</td>
+                          <td style={tfStyle}>{fmtNum(lt.est_hours)}</td>
+                          <td style={tfStyle}>{fmt(lt.est_cost)}</td>
+                          <td style={tfStyle}>{fmt(lt.prior_week_cost)}</td>
+                          <td style={tfStyle}>{fmtNum(lt.jtd_hours)}</td>
+                          <td style={tfStyle}>{fmt(lt.jtd_cost)}</td>
+                          <td style={{ ...tfStyle, color: getVarianceColor(totalJtdVariance) }}>{fmt(totalJtdVariance)}</td>
+                          <td style={tfStyle}>{fmt(lt.committed_cost)}</td>
+                          <td style={{ ...tfStyle, color: getProjectedColor(lt.projected_cost, lt.est_cost) }}>{fmt(lt.projected_cost)}</td>
+                          <td style={{ ...tfStyle, color: getVarianceColor(totalProjVariance) }}>{fmt(totalProjVariance)}</td>
+                          <td style={{ ...tfStyle, color: totalRemSpend > 0 ? '#3b82f6' : totalRemSpend < 0 ? '#ef4444' : undefined }}>{fmt(totalRemSpend)}</td>
+                          <td style={{ ...tfStyle, color: totalChange > 0 ? '#ef4444' : totalChange < 0 ? '#10b981' : undefined }}>{fmt(totalChange)}</td>
+                          <td style={tfStyle}>{totalEstRate ? fmtRate(totalEstRate) : '-'}</td>
+                          <td style={{ ...tfStyle, color: totalJtdRate && totalEstRate ? getProjectedColor(totalJtdRate, totalEstRate) : undefined }}>{totalJtdRate ? fmtRate(totalJtdRate) : '-'}</td>
+                          <td style={{ ...tfStyle, padding: '0' }} />
+                        </tr>
+                      </>
+                    );
+                  })()}
+                </tbody>
               </table>
             ) : (
               /* Fallback: contract-level totals when no phase code data */
@@ -1333,124 +1437,6 @@ const ProjectFinancials: React.FC = () => {
               </table>
             )}
           </div>
-
-          {/* ===== LABOR BREAKDOWN (by trade / field / shop) ===== */}
-          {costSummary && (
-            <div className="card" style={{ padding: 0, overflow: 'auto', marginBottom: '0.75rem' }}>
-              <div style={{ padding: '0.35rem 0.75rem', borderBottom: '1px solid #e2e8f0', backgroundColor: '#f8fafc' }}>
-                <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Labor Breakdown</span>
-              </div>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', tableLayout: 'auto' }}>
-                <thead>
-                  <tr style={{ backgroundColor: '#f8fafc' }}>
-                    <th style={{ ...thStyle, textAlign: 'left', minWidth: '160px' }}>Trade</th>
-                    <th style={thStyle}>Est Hours</th>
-                    <th style={thStyle}>Est Cost</th>
-                    <th style={thStyle}>Prev Week</th>
-                    <th style={thStyle}>JTD Hours</th>
-                    <th style={thStyle}>JTD Cost</th>
-                    <th style={thStyle}>Variance</th>
-                    <th style={thStyle}>Committed</th>
-                    <th style={thStyle}>Projected @ Compl</th>
-                    <th style={thStyle}>Variance</th>
-                    <th style={thStyle}>Rem Spend</th>
-                    <th style={thStyle}>Change Since Last Projection</th>
-                    <th style={thStyle}>Est Rate</th>
-                    <th style={thStyle}>JTD Rate</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(() => {
-                    const TRADE_ORDER = ['pf', 'sm', 'pl', 'admin', 'other'];
-                    const LOC_ORDER = { field: 0, shop: 1, other: 2 };
-                    const TRADE_LABELS: Record<string, string> = { pf: 'Pipefitter (PF)', sm: 'Sheet Metal (SM)', pl: 'Plumbing (PL)', admin: 'Office/Admin', other: 'Other' };
-                    const TRADE_ABBR: Record<string, string> = { pf: 'PF', sm: 'SM', pl: 'PL', admin: 'AD', other: '?' };
-                    const TRADE_COLORS: Record<string, string> = { pf: '#2563eb', sm: '#10b981', pl: '#8b5cf6', admin: '#f59e0b', other: '#94a3b8' };
-                    const rows = [...costSummary.labor]
-                      .filter((r: LaborTradeSummary) => r.est_hours > 0 || r.jtd_hours > 0)
-                      .sort((a: LaborTradeSummary, b: LaborTradeSummary) => {
-                        const tDiff = TRADE_ORDER.indexOf(a.trade) - TRADE_ORDER.indexOf(b.trade);
-                        if (tDiff !== 0) return tDiff;
-                        return (LOC_ORDER[a.location] ?? 2) - (LOC_ORDER[b.location] ?? 2);
-                      });
-                    return rows.map((r: LaborTradeSummary) => {
-                      const baseLabel = TRADE_LABELS[r.trade] || r.trade;
-                      const locSuffix = r.location === 'field' ? ' — Field' : r.location === 'shop' ? ' — Shop' : '';
-                      const label = `${baseLabel}${locSuffix}`;
-                      const abbr = TRADE_ABBR[r.trade] || '?';
-                      const color = TRADE_COLORS[r.trade] || '#94a3b8';
-                      const jtdVariance = r.est_cost - r.jtd_cost;
-                      const projVariance = r.est_cost - r.projected_cost;
-                      const remSpend = r.projected_cost - r.committed_cost - r.jtd_cost;
-                      const changeFromLastProj = r.change_from_last_projection || 0;
-                      const estRate = r.est_hours > 0 ? r.est_cost / r.est_hours : 0;
-                      const jtdRate = r.jtd_hours > 0 ? r.jtd_cost / r.jtd_hours : 0;
-                      return (
-                        <tr
-                          key={`${r.trade}-${r.location}`}
-                          onClick={() => drillIn(1, r.trade)}
-                          style={{ cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
-                          onMouseEnter={e => { (e.currentTarget as HTMLTableRowElement).style.backgroundColor = '#f8fafc'; }}
-                          onMouseLeave={e => { (e.currentTarget as HTMLTableRowElement).style.backgroundColor = ''; }}
-                        >
-                          <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 600 }}>
-                            <span style={{
-                              display: 'inline-block', width: '1.2rem', height: '1.2rem', lineHeight: '1.2rem',
-                              textAlign: 'center', borderRadius: '3px', marginRight: '0.4rem',
-                              backgroundColor: color, color: '#fff', fontSize: '0.55rem', fontWeight: 700,
-                            }}>{abbr}</span>
-                            {label}
-                          </td>
-                          <td style={tdStyle}>{fmtNum(r.est_hours)}</td>
-                          <td style={tdStyle}>{fmt(r.est_cost)}</td>
-                          <td style={tdStyle}>{fmt(r.prior_week_cost)}</td>
-                          <td style={tdStyle}>{fmtNum(r.jtd_hours)}</td>
-                          <td style={tdStyle}>{fmt(r.jtd_cost)}</td>
-                          <td style={{ ...tdStyle, color: getVarianceColor(jtdVariance), fontWeight: 500 }}>{fmt(jtdVariance)}</td>
-                          <td style={tdStyle}>{fmt(r.committed_cost)}</td>
-                          <td style={{ ...tdStyle, color: getProjectedColor(r.projected_cost, r.est_cost), fontWeight: 600 }}>{fmt(r.projected_cost)}</td>
-                          <td style={{ ...tdStyle, color: getVarianceColor(projVariance), fontWeight: 500 }}>{fmt(projVariance)}</td>
-                          <td style={{ ...tdStyle, fontWeight: 500, color: remSpend > 0 ? '#3b82f6' : remSpend < 0 ? '#ef4444' : undefined }}>{fmt(remSpend)}</td>
-                          <td style={{ ...tdStyle, fontWeight: 500, color: changeFromLastProj > 0 ? '#ef4444' : changeFromLastProj < 0 ? '#10b981' : undefined }}>{fmt(changeFromLastProj)}</td>
-                          <td style={tdStyle}>{estRate ? fmtRate(estRate) : '-'}</td>
-                          <td style={{ ...tdStyle, color: jtdRate && estRate ? getProjectedColor(jtdRate, estRate) : undefined, fontWeight: 500 }}>{jtdRate ? fmtRate(jtdRate) : '-'}</td>
-                        </tr>
-                      );
-                    });
-                  })()}
-                </tbody>
-                <tfoot>
-                  {(() => {
-                    const lt = costSummary.labor_totals;
-                    const totalJtdVariance = lt.est_cost - lt.jtd_cost;
-                    const totalProjVariance = lt.est_cost - lt.projected_cost;
-                    const totalRemSpend = lt.projected_cost - lt.committed_cost - lt.jtd_cost;
-                    const totalChange = lt.change_from_last_projection || 0;
-                    const totalEstRate = lt.est_hours > 0 ? lt.est_cost / lt.est_hours : 0;
-                    const totalJtdRate = lt.jtd_hours > 0 ? lt.jtd_cost / lt.jtd_hours : 0;
-                    return (
-                      <tr style={{ backgroundColor: '#f8fafc' }}>
-                        <td style={{ ...tfStyle, textAlign: 'left' }}>Total Labor</td>
-                        <td style={tfStyle}>{fmtNum(lt.est_hours)}</td>
-                        <td style={tfStyle}>{fmt(lt.est_cost)}</td>
-                        <td style={tfStyle}>{fmt(lt.prior_week_cost)}</td>
-                        <td style={tfStyle}>{fmtNum(lt.jtd_hours)}</td>
-                        <td style={tfStyle}>{fmt(lt.jtd_cost)}</td>
-                        <td style={{ ...tfStyle, color: getVarianceColor(totalJtdVariance) }}>{fmt(totalJtdVariance)}</td>
-                        <td style={tfStyle}>{fmt(lt.committed_cost)}</td>
-                        <td style={{ ...tfStyle, color: getProjectedColor(lt.projected_cost, lt.est_cost) }}>{fmt(lt.projected_cost)}</td>
-                        <td style={{ ...tfStyle, color: getVarianceColor(totalProjVariance) }}>{fmt(totalProjVariance)}</td>
-                        <td style={{ ...tfStyle, color: totalRemSpend > 0 ? '#3b82f6' : totalRemSpend < 0 ? '#ef4444' : undefined }}>{fmt(totalRemSpend)}</td>
-                        <td style={{ ...tfStyle, color: totalChange > 0 ? '#ef4444' : totalChange < 0 ? '#10b981' : undefined }}>{fmt(totalChange)}</td>
-                        <td style={tfStyle}>{totalEstRate ? fmtRate(totalEstRate) : '-'}</td>
-                        <td style={{ ...tfStyle, color: totalJtdRate && totalEstRate ? getProjectedColor(totalJtdRate, totalEstRate) : undefined }}>{totalJtdRate ? fmtRate(totalJtdRate) : '-'}</td>
-                      </tr>
-                    );
-                  })()}
-                </tfoot>
-              </table>
-            </div>
-          )}
 
         </>
       )}
