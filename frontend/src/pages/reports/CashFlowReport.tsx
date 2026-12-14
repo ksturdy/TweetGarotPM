@@ -186,13 +186,13 @@ const CashFlowReport: React.FC = () => {
     [projects]
   );
 
-  // On first data load, default to all bill methods except T&M variants
+  // On first data load, default to Contract bill method only
   useEffect(() => {
     if (!billMethodDefaultApplied.current && uniqueBillMethods.length > 0) {
       billMethodDefaultApplied.current = true;
-      const nonTm = uniqueBillMethods.filter(m => !/^t\s*[&]?\s*m$/i.test(m.trim()));
-      if (nonTm.length > 0 && nonTm.length < uniqueBillMethods.length) {
-        setBillMethodFilter(nonTm);
+      const contractMethods = uniqueBillMethods.filter(m => /^contract$/i.test(m.trim()));
+      if (contractMethods.length > 0) {
+        setBillMethodFilter(contractMethods);
       }
     }
   }, [uniqueBillMethods]);
