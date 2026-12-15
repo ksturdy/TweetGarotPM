@@ -420,9 +420,10 @@ const GainFadeTab: React.FC<{
   const [reasoning, setReasoning] = useState('');
   const [amount, setAmount] = useState('');
   const [direction, setDirection] = useState<'gain' | 'fade'>('gain');
-  const [costType, setCostType] = useState<number | null>(null);
+  const [costType, setCostType] = useState<number | null | undefined>(undefined);
   const [recognized, setRecognized] = useState(false);
   const [groups, setGroups] = useState<string[]>([]);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editBody, setEditBody] = useState('');
@@ -464,9 +465,15 @@ const GainFadeTab: React.FC<{
     setGroups(prev => prev.includes(g) ? prev.filter(x => x !== g) : [...prev, g]);
   };
 
-  const canSubmit = body.trim().length > 0 && body.length <= BODY_MAX && reasoning.trim().length > 0 && !!amount;
+  const amountValid = !!amount && parseFloat(amount.replace(/,/g, '')) > 0;
+  const costTypeValid = costType !== undefined;
+  const groupsValid = groups.length > 0;
+  const reasoningValid = reasoning.trim().length > 0;
+
+  const canSubmit = body.trim().length <= BODY_MAX && reasoningValid && amountValid && costTypeValid && groupsValid;
 
   const submit = () => {
+    setHasSubmitted(true);
     if (!canSubmit) return;
     const num = parseFloat(amount.replace(/,/g, ''));
     if (isNaN(num)) return;
@@ -474,13 +481,13 @@ const GainFadeTab: React.FC<{
     onCreate({
       type: 'gain_fade', body: body.trim(),
       reasoning: reasoning.trim(),
-      amount: signed, cost_type: costType,
-      groups_affected: groups.length > 0 ? groups : null,
+      amount: signed, cost_type: costType ?? null,
+      groups_affected: groups,
       recognized_in_financials: recognized,
       recognized_at: recognized ? new Date().toISOString().split('T')[0] : null,
     });
-    setBody(''); setReasoning(''); setAmount(''); setDirection('gain'); setCostType(null);
-    setRecognized(false); setGroups([]);
+    setBody(''); setReasoning(''); setAmount(''); setDirection('gain'); setCostType(undefined);
+    setRecognized(false); setGroups([]); setHasSubmitted(false);
   };
 
   const totals = useMemo(() => {
@@ -510,10 +517,10 @@ const GainFadeTab: React.FC<{
         </label>
         <textarea value={reasoning} onChange={e => setReasoning(e.target.value)} rows={3}
           placeholder="Explain the basis for this gain or fade — what changed, why it's expected, and how it was estimated..."
-          style={{ ...inputStyle, resize: 'vertical', minHeight: '70px', borderColor: reasoning.trim().length === 0 && body.trim().length > 0 ? '#fca5a5' : undefined }} />
+          style={{ ...inputStyle, resize: 'vertical', minHeight: '70px', borderColor: hasSubmitted && !reasoningValid ? '#f97316' : undefined }} />
         <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: '0.5rem', marginTop: '0.5rem' }}>
           <div>
-            <label style={labelStyle}>Type</label>
+            <label style={labelStyle}>Type <span style={{ color: '#ef4444' }}>*</span></label>
             <select value={direction} onChange={e => setDirection(e.target.value as 'gain' | 'fade')}
               style={inputStyle}>
               <option value="gain">Gain (+)</option>
@@ -521,21 +528,29 @@ const GainFadeTab: React.FC<{
             </select>
           </div>
           <div>
-            <label style={labelStyle}>Amount</label>
+            <label style={labelStyle}>Amount <span style={{ color: '#ef4444' }}>*</span></label>
             <input type="text" inputMode="numeric" value={amount}
               onChange={e => setAmount(e.target.value.replace(/[^0-9.,]/g, ''))}
-              placeholder="0" style={inputStyle} />
+              placeholder="0"
+              style={{ ...inputStyle, borderColor: hasSubmitted && !amountValid ? '#f97316' : undefined }} />
           </div>
         </div>
-        <label style={{ ...labelStyle, marginTop: '0.5rem' }}>Cost Type</label>
-        <select value={costType ?? ''} onChange={e => setCostType(e.target.value === '' ? null : Number(e.target.value))}
-          style={inputStyle}>
+        <label style={{ ...labelStyle, marginTop: '0.5rem' }}>Cost Type <span style={{ color: '#ef4444' }}>*</span></label>
+        <select
+          value={costType === undefined ? '__none__' : (costType ?? '')}
+          onChange={e => setCostType(e.target.value === '__none__' ? undefined : e.target.value === '' ? null : Number(e.target.value))}
+          style={{ ...inputStyle, borderColor: hasSubmitted && !costTypeValid ? '#f97316' : undefined }}>
+          <option value="__none__" disabled>— Select cost type —</option>
           {COST_TYPES.map(c => (
             <option key={c.label} value={c.value ?? ''}>{c.label}</option>
           ))}
         </select>
-        <label style={{ ...labelStyle, marginTop: '0.5rem' }}>Groups Affected</label>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
+        <label style={{ ...labelStyle, marginTop: '0.5rem' }}>Groups Affected <span style={{ color: '#ef4444' }}>*</span></label>
+        <div style={{
+          display: 'flex', flexWrap: 'wrap', gap: '0.3rem',
+          border: hasSubmitted && !groupsValid ? '1px solid #f97316' : '1px solid transparent',
+          borderRadius: '4px', padding: hasSubmitted && !groupsValid ? '0.3rem' : '0',
+        }}>
           {GAIN_FADE_GROUPS.map(g => {
             const on = groups.includes(g);
             return (
@@ -554,7 +569,27 @@ const GainFadeTab: React.FC<{
           <input type="checkbox" checked={recognized} onChange={e => setRecognized(e.target.checked)} />
           Already recognized in financials
         </label>
-        <button onClick={submit} disabled={creating || !canSubmit}
+        {hasSubmitted && !canSubmit && (
+          <div style={{
+            background: '#fff7ed',
+            border: '1px solid #f97316',
+            borderLeft: '4px solid #f97316',
+            borderRadius: '4px',
+            padding: '0.5rem 0.75rem',
+            marginTop: '0.5rem',
+            fontSize: '0.72rem',
+            color: '#9a3412',
+          }}>
+            <div style={{ fontWeight: 700, marginBottom: '0.2rem' }}>Please complete all required fields:</div>
+            <ul style={{ margin: 0, paddingLeft: '1.1rem', lineHeight: 1.7 }}>
+              {!reasoningValid && <li>Reasoning is required</li>}
+              {!amountValid && <li>Amount must be greater than zero</li>}
+              {!costTypeValid && <li>Cost Type — select a cost type</li>}
+              {!groupsValid && <li>Groups Affected — select at least one group</li>}
+            </ul>
+          </div>
+        )}
+        <button onClick={submit} disabled={creating}
           className="btn btn-primary" style={{ marginTop: '0.5rem', fontSize: '0.75rem' }}>
           {creating ? 'Adding...' : 'Add Item'}
         </button>

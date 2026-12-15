@@ -95,6 +95,12 @@ export const GAIN_FADE_GROUPS = [
   'Labor',
   'Takeoff',
   'Bid Manager',
+  'Engineering',
+  'Purchasing',
+  'Manufacturing',
+  'Delivery',
+  'Logistics',
+  'Vendors',
 ] as const;
 
 export const projectionNotesApi = {
