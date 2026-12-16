@@ -19,6 +19,7 @@ import { scheduleSegmentsService, SegmentCosts, SegmentsResponse, SEGMENT_DEFINI
 import CostTypeSchedule from './CostTypeSchedule';
 import { useTitanFeedback } from '../../context/TitanFeedbackContext';
 import api from '../../services/api';
+import './PostJobMeeting.css';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -1482,28 +1483,52 @@ const PreJobWizard: React.FC = () => {
                 : "Who's managing this project? Add your office and management team."}
               hint="These go directly to active status. Field crew nominations are handled separately."
             />
-            {officeAssignments.length > 0 && (
-              <div style={{ marginBottom: '1.25rem' }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>
-                  Current Team
-                </div>
-                {officeAssignments.map(a => (
-                  <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0.5rem 0.75rem', background: '#f8fafc', borderRadius: 6, marginBottom: 6 }}>
-                    <span style={{ fontWeight: 600 }}>{[a.first_name, a.last_name].filter(Boolean).join(' ')}</span>
-                    <span style={{ color: '#64748b', fontSize: '0.8rem' }}>{a.role}</span>
-                  </div>
-                ))}
-              </div>
-            )}
 
-            <div style={{ background: '#f8fafc', borderRadius: 8, padding: '1rem', border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569', marginBottom: 10 }}>Add Team Member</div>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <div className="pjm-auto-block">
+              <div className="pjm-auto-block-title">Office / Management Team</div>
+              <table className="pjm-detail-table" style={{ marginBottom: '0.75rem' }}>
+                <colgroup>
+                  <col /><col style={{ width: 220 }} /><col style={{ width: 36 }} />
+                </colgroup>
+                <thead>
+                  <tr><th>Name</th><th>Role</th><th /></tr>
+                </thead>
+                <tbody>
+                  {officeAssignments.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} style={{ color: '#94a3b8', fontStyle: 'italic', textAlign: 'center', padding: '1rem 0.5rem' }}>
+                        No team members added yet — use the form below.
+                      </td>
+                    </tr>
+                  ) : officeAssignments.map(a => (
+                    <tr key={a.id}>
+                      <td style={{ fontWeight: 500, fontSize: '0.85rem' }}>
+                        {[a.first_name, a.last_name].filter(Boolean).join(' ')}
+                      </td>
+                      <td style={{ color: '#64748b', fontSize: '0.85rem' }}>{a.role}</td>
+                      <td>
+                        <button
+                          className="pjm-btn-icon"
+                          title="Remove"
+                          onClick={async () => {
+                            const ok = await confirm({ message: `Remove ${[a.first_name, a.last_name].filter(Boolean).join(' ')} from the team?`, confirmText: 'Remove', title: 'Remove Team Member' });
+                            if (ok) deleteNomMutation.mutate(a.id!);
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', borderTop: '1px dashed #e2e8f0', paddingTop: '0.75rem' }}>
                 <div style={{ flex: 2, minWidth: 180, position: 'relative' }} ref={dropRef}>
-                  <label style={fieldLabel}>Employee</label>
+                  <label className="pjm-field-label">Employee</label>
                   <input
                     type="text"
-                    style={fieldInput}
+                    className="pjm-input"
                     placeholder="Search by name…"
                     value={empSearch.query}
                     onChange={e => { empSearch.setQuery(e.target.value); empSearch.clearSel(); }}
@@ -1521,8 +1546,8 @@ const PreJobWizard: React.FC = () => {
                   )}
                 </div>
                 <div style={{ flex: 1, minWidth: 160 }}>
-                  <label style={fieldLabel}>Role</label>
-                  <select style={fieldInput} value={teamRole} onChange={e => setTeamRole(e.target.value)}>
+                  <label className="pjm-field-label">Role</label>
+                  <select className="pjm-select" style={{ width: '100%' }} value={teamRole} onChange={e => setTeamRole(e.target.value)}>
                     <option value="">— select role —</option>
                     {MGMT_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
                   </select>
@@ -1530,7 +1555,8 @@ const PreJobWizard: React.FC = () => {
                 <button
                   disabled={!empSearch.selected || !teamRole || addTeamMutation.isPending}
                   onClick={() => addTeamMutation.mutate()}
-                  style={{ padding: '0.5rem 1.25rem', background: 'linear-gradient(135deg, #002356 0%, #004080 100%)', color: 'white', border: 'none', borderRadius: '0.375rem', fontWeight: 600, cursor: 'pointer', fontSize: '0.875rem', opacity: empSearch.selected && teamRole ? 1 : 0.45, transition: 'opacity 0.15s' }}
+                  className="pjm-btn-save"
+                  style={{ opacity: empSearch.selected && teamRole ? 1 : 0.45 }}
                 >
                   {addTeamMutation.isPending ? 'Adding…' : '+ Add'}
                 </button>
@@ -1546,6 +1572,11 @@ const PreJobWizard: React.FC = () => {
           active: 'Active',
           declined: 'Declined',
         };
+        const statusChip = (status: string | null | undefined): React.CSSProperties => ({
+          fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: 99, whiteSpace: 'nowrap',
+          background: status === 'active' ? '#dcfce7' : status === 'declined' ? '#fee2e2' : '#fef9c3',
+          color: status === 'active' ? '#166534' : status === 'declined' ? '#991b1b' : '#92400e',
+        });
         return (
           <div>
             <TitanCard
@@ -1555,103 +1586,110 @@ const PreJobWizard: React.FC = () => {
               hint="Field nominations go to the Labor Coordinator for approval. You can add as many as needed — they'll appear in the Nominations board."
             />
 
-            {/* Existing nominations list */}
-            {fieldNominations.length > 0 && (
-              <div style={{ marginBottom: '1.5rem' }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 }}>
-                  Submitted Nominations
-                </div>
-                {fieldNominations.map(a => (
-                  <div key={a.id} style={{ background: '#f8fafc', borderRadius: 6, marginBottom: 6, border: '1px solid #e2e8f0', overflow: 'hidden' }}>
-                    {editingNomId === a.id ? (
-                      <div style={{ padding: '0.75rem' }}>
+            {/* Nominations table */}
+            <div className="pjm-auto-block">
+              <div className="pjm-auto-block-title">Submitted Nominations</div>
+              <table className="pjm-detail-table" style={{ marginBottom: '0.25rem' }}>
+                <colgroup>
+                  <col /><col style={{ width: 130 }} /><col style={{ width: 160 }} /><col style={{ width: 120 }} /><col style={{ width: 72 }} />
+                </colgroup>
+                <thead>
+                  <tr><th>Employee</th><th>Trade</th><th>Role</th><th>Status</th><th /></tr>
+                </thead>
+                <tbody>
+                  {fieldNominations.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={{ color: '#94a3b8', fontStyle: 'italic', textAlign: 'center', padding: '1rem 0.5rem' }}>
+                        No nominations submitted yet — use the form below.
+                      </td>
+                    </tr>
+                  ) : fieldNominations.map(a => editingNomId === a.id ? (
+                    <tr key={a.id}>
+                      <td colSpan={5} style={{ background: '#f0f7ff', padding: '0.75rem' }}>
                         <div style={{ fontWeight: 600, fontSize: '0.85rem', marginBottom: 8, color: '#374151' }}>
-                          {[a.first_name, a.last_name].filter(Boolean).join(' ')}
+                          Editing: {[a.first_name, a.last_name].filter(Boolean).join(' ')}
                         </div>
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
                           <div style={{ flex: 1, minWidth: 130 }}>
-                            <label style={fieldLabel}>Role</label>
-                            <select style={fieldInput} value={editNomRole} onChange={e => setEditNomRole(e.target.value)}>
+                            <label className="pjm-field-label">Role</label>
+                            <select className="pjm-select" style={{ width: '100%' }} value={editNomRole} onChange={e => setEditNomRole(e.target.value)}>
                               <option value="">— select —</option>
                               {FIELD_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
                             </select>
                           </div>
                           <div style={{ flex: 1, minWidth: 130 }}>
-                            <label style={fieldLabel}>Trade</label>
-                            <select style={fieldInput} value={editNomTrade} onChange={e => setEditNomTrade(e.target.value)}>
+                            <label className="pjm-field-label">Trade</label>
+                            <select className="pjm-select" style={{ width: '100%' }} value={editNomTrade} onChange={e => setEditNomTrade(e.target.value)}>
                               <option value="">— none —</option>
                               {([...ASSIGNMENT_TRADES] as string[]).map(t => <option key={t} value={t}>{t}</option>)}
                             </select>
                           </div>
-                        </div>
-                        <div style={{ marginBottom: 8 }}>
-                          <label style={fieldLabel}>Notes</label>
-                          <input type="text" style={fieldInput} value={editNomNotes} onChange={e => setEditNomNotes(e.target.value)} placeholder="Start date, phase, special skills…" />
+                          <div style={{ flex: 2, minWidth: 200 }}>
+                            <label className="pjm-field-label">Notes</label>
+                            <input type="text" className="pjm-input" value={editNomNotes} onChange={e => setEditNomNotes(e.target.value)} placeholder="Start date, phase, special skills…" />
+                          </div>
                         </div>
                         <div style={{ display: 'flex', gap: 8 }}>
                           <button
                             disabled={!editNomRole || patchNomMutation.isPending}
                             onClick={() => patchNomMutation.mutate({ id: a.id!, patch: { role: editNomRole, trade: editNomTrade || undefined, notes: editNomNotes || undefined } })}
-                            style={{ padding: '0.4rem 1rem', background: 'linear-gradient(135deg, #002356 0%, #004080 100%)', color: 'white', border: 'none', borderRadius: '0.375rem', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', opacity: editNomRole ? 1 : 0.45 }}
+                            className="pjm-btn-save"
+                            style={{ opacity: editNomRole ? 1 : 0.45 }}
                           >
                             {patchNomMutation.isPending ? 'Saving…' : 'Save'}
                           </button>
-                          <button
-                            onClick={() => setEditingNomId(null)}
-                            style={{ padding: '0.4rem 0.75rem', background: 'white', color: '#64748b', border: '1px solid #e2e8f0', borderRadius: '0.375rem', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer' }}
-                          >
-                            Cancel
-                          </button>
+                          <button onClick={() => setEditingNomId(null)} className="pjm-btn-ghost">Cancel</button>
                         </div>
-                      </div>
-                    ) : (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0.5rem 0.75rem', flexWrap: 'wrap' }}>
-                        <span style={{ fontWeight: 600 }}>{[a.first_name, a.last_name].filter(Boolean).join(' ')}</span>
-                        <span style={{ color: '#64748b', fontSize: '0.8rem' }}>{a.role}{a.trade ? ` · ${a.trade}` : ''}</span>
-                        {a.notes && <span style={{ color: '#94a3b8', fontSize: '0.75rem', fontStyle: 'italic' }}>{a.notes}</span>}
-                        <span style={{
-                          fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: 99,
-                          background: a.status === 'active' ? '#dcfce7' : a.status === 'declined' ? '#fee2e2' : '#fef9c3',
-                          color: a.status === 'active' ? '#166534' : a.status === 'declined' ? '#991b1b' : '#92400e',
-                        }}>
-                          {STATUS_LABEL[a.status ?? 'planned'] ?? a.status}
-                        </span>
-                        <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
+                      </td>
+                    </tr>
+                  ) : (
+                    <tr key={a.id}>
+                      <td style={{ fontWeight: 500, fontSize: '0.85rem' }}>
+                        {[a.first_name, a.last_name].filter(Boolean).join(' ')}
+                        {a.notes && <div style={{ fontSize: '0.75rem', color: '#94a3b8', fontStyle: 'italic', marginTop: 1 }}>{a.notes}</div>}
+                      </td>
+                      <td style={{ color: '#64748b', fontSize: '0.85rem' }}>{a.trade || '—'}</td>
+                      <td style={{ color: '#64748b', fontSize: '0.85rem' }}>{a.role || '—'}</td>
+                      <td><span style={statusChip(a.status)}>{STATUS_LABEL[a.status ?? 'planned'] ?? a.status}</span></td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                           <button
+                            className="pjm-btn-ghost"
+                            style={{ padding: '0.15rem 0.5rem', fontSize: '0.75rem' }}
                             onClick={() => { setEditingNomId(a.id!); setEditNomRole(a.role ?? ''); setEditNomTrade(a.trade ?? ''); setEditNomNotes(a.notes ?? ''); }}
-                            style={{ padding: '2px 8px', background: 'none', border: '1px solid #e2e8f0', borderRadius: 4, color: '#475569', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 600 }}
                           >
                             Edit
                           </button>
                           <button
+                            className="pjm-btn-icon"
+                            title="Remove"
                             disabled={deleteNomMutation.isPending}
                             onClick={async () => {
                               const ok = await confirm({ message: `Remove nomination for ${[a.first_name, a.last_name].filter(Boolean).join(' ')}?`, confirmText: 'Remove', title: 'Remove Nomination' });
                               if (ok) deleteNomMutation.mutate(a.id!);
                             }}
-                            style={{ padding: '2px 8px', background: 'none', border: '1px solid #fca5a5', borderRadius: 4, color: '#ef4444', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 600 }}
                           >
-                            Remove
+                            ✕
                           </button>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
             {/* Nomination form */}
-            <div style={{ background: '#f8fafc', borderRadius: 8, padding: '1rem', border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: 10 }}>
+            <div style={{ marginTop: '1rem' }}>
+              <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '0 0 0.75rem' }}>
                 Field nominations are sent to the Labor Coordinator for approval before becoming active.
-              </div>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              </p>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
                 <div style={{ flex: 2, minWidth: 180, position: 'relative' }} ref={fieldDropRef}>
-                  <label style={fieldLabel}>Employee</label>
+                  <label className="pjm-field-label">Employee</label>
                   <input
                     type="text"
-                    style={fieldInput}
+                    className="pjm-input"
                     placeholder="Search by name…"
                     value={fieldEmpSearch.query}
                     onChange={e => { fieldEmpSearch.setQuery(e.target.value); fieldEmpSearch.clearSel(); }}
@@ -1669,39 +1707,38 @@ const PreJobWizard: React.FC = () => {
                   )}
                 </div>
                 <div style={{ flex: 1, minWidth: 140 }}>
-                  <label style={fieldLabel}>Role</label>
-                  <select style={fieldInput} value={fieldRole} onChange={e => setFieldRole(e.target.value)}>
+                  <label className="pjm-field-label">Role</label>
+                  <select className="pjm-select" style={{ width: '100%' }} value={fieldRole} onChange={e => setFieldRole(e.target.value)}>
                     <option value="">— select —</option>
                     {FIELD_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
                   </select>
                 </div>
                 <div style={{ flex: 1, minWidth: 130 }}>
-                  <label style={fieldLabel}>Trade</label>
-                  <select style={fieldInput} value={fieldTrade} onChange={e => setFieldTrade(e.target.value)}>
+                  <label className="pjm-field-label">Trade</label>
+                  <select className="pjm-select" style={{ width: '100%' }} value={fieldTrade} onChange={e => setFieldTrade(e.target.value)}>
                     <option value="">— select —</option>
                     {([...ASSIGNMENT_TRADES] as string[]).map(t => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </div>
               </div>
-              <div style={{ marginTop: 8 }}>
-                <label style={fieldLabel}>Notes (optional)</label>
+              <div style={{ marginBottom: '0.75rem' }}>
+                <label className="pjm-field-label">Notes (optional)</label>
                 <input
                   type="text"
-                  style={fieldInput}
+                  className="pjm-input"
                   placeholder="Start date, phase, special skills…"
                   value={fieldNotes}
                   onChange={e => setFieldNotes(e.target.value)}
                 />
               </div>
-              <div style={{ marginTop: 10 }}>
-                <button
-                  disabled={!fieldEmpSearch.selected || !fieldRole || nominateFieldMutation.isPending}
-                  onClick={() => nominateFieldMutation.mutate()}
-                  style={{ padding: '0.5rem 1.25rem', background: 'linear-gradient(135deg, #002356 0%, #004080 100%)', color: 'white', border: 'none', borderRadius: '0.375rem', fontWeight: 600, cursor: 'pointer', fontSize: '0.875rem', opacity: fieldEmpSearch.selected && fieldRole ? 1 : 0.45, transition: 'opacity 0.15s' }}
-                >
-                  {nominateFieldMutation.isPending ? 'Submitting…' : 'Submit for Approval →'}
-                </button>
-              </div>
+              <button
+                disabled={!fieldEmpSearch.selected || !fieldRole || nominateFieldMutation.isPending}
+                onClick={() => nominateFieldMutation.mutate()}
+                className="pjm-btn-save"
+                style={{ opacity: fieldEmpSearch.selected && fieldRole ? 1 : 0.45 }}
+              >
+                {nominateFieldMutation.isPending ? 'Submitting…' : 'Submit for Approval →'}
+              </button>
             </div>
           </div>
         );

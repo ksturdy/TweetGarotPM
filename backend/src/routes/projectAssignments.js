@@ -113,7 +113,7 @@ router.get('/search-employees', authorize('admin', 'manager'), async (req, res, 
 });
 
 // GET /api/project-assignments/user/:userId
-router.get('/user/:userId', authorize('admin', 'manager'), async (req, res, next) => {
+router.get('/user/:userId', authorize('admin', 'manager', 'user'), async (req, res, next) => {
   try {
     const assignments = await ProjectAssignment.findByUserId(req.params.userId, req.tenantId);
     res.json(assignments);
@@ -123,7 +123,7 @@ router.get('/user/:userId', authorize('admin', 'manager'), async (req, res, next
 });
 
 // GET /api/project-assignments/project/:projectId
-router.get('/project/:projectId', authorize('admin', 'manager'), async (req, res, next) => {
+router.get('/project/:projectId', authorize('admin', 'manager', 'user'), async (req, res, next) => {
   try {
     const assignments = await ProjectAssignment.findByProjectId(req.params.projectId, req.tenantId);
     res.json(assignments);
