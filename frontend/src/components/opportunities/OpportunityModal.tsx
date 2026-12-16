@@ -74,7 +74,8 @@ const OpportunityModal: React.FC<OpportunityModalProps> = ({
     gc_customer_id: opportunity?.gc_customer_id || '',
     facility_name: opportunity?.facility_name || '',
     facility_location_id: opportunity?.facility_location_id || '',
-    awarded_status: opportunity?.awarded_status || ''
+    awarded_status: opportunity?.awarded_status || '',
+    expected_rfp_date: opportunity?.expected_rfp_date ? String(opportunity.expected_rfp_date).substring(0, 10) : ''
   });
 
   const [activeTab, setActiveTab] = useState<'details' | 'activity_comments' | 'estimate' | 'schedule' | 'history'>('details');
@@ -144,6 +145,7 @@ const OpportunityModal: React.FC<OpportunityModalProps> = ({
       facility_name: fullOpportunity.facility_name || '',
       facility_location_id: fullOpportunity.facility_location_id || '',
       awarded_status: fullOpportunity.awarded_status || '',
+      expected_rfp_date: fullOpportunity.expected_rfp_date ? String(fullOpportunity.expected_rfp_date).substring(0, 10) : '',
     }));
   }, [fullOpportunity]);
 
@@ -373,6 +375,7 @@ const OpportunityModal: React.FC<OpportunityModalProps> = ({
     cleanedData.assigned_to = formData.assigned_to ? Number(formData.assigned_to) : null;
     if (formData.probability) cleanedData.probability = formData.probability;
     cleanedData.awarded_status = formData.awarded_status || null;
+    cleanedData.expected_rfp_date = formData.expected_rfp_date || null;
     if (formData.campaign_id && formData.campaign_id !== '') {
       cleanedData.campaign_id = Number(formData.campaign_id);
     } else if (isEditMode) {
@@ -859,6 +862,20 @@ const OpportunityModal: React.FC<OpportunityModalProps> = ({
                           </option>
                         ))}
                       </select>
+                    </div>
+                  </div>
+
+                  {/* Row 7: Expected RFP Date */}
+                  <div style={{ display: 'flex', gap: '16px' }}>
+                    <div className="form-group" style={{ maxWidth: '220px' }}>
+                      <label htmlFor="expected_rfp_date">Expected RFP Date</label>
+                      <input
+                        type="date"
+                        id="expected_rfp_date"
+                        name="expected_rfp_date"
+                        value={formData.expected_rfp_date}
+                        onChange={handleChange}
+                      />
                     </div>
                   </div>
 

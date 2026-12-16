@@ -43,6 +43,7 @@ export interface Opportunity {
   converted_at?: string;
   lost_reason?: string;
   awarded_status?: string;
+  expected_rfp_date?: string;
   created_by?: number;
   created_by_name?: string;
   created_at: string;

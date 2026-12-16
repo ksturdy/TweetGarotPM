@@ -194,7 +194,7 @@ const opportunities = {
   async create(opportunityData, userId, tenantId) {
     const {
       title, description, estimated_value, estimated_start_date, estimated_duration_days,
-      estimated_end_date,
+      estimated_end_date, expected_rfp_date,
       construction_type, project_type, location, location_group, stage_id, priority, assigned_to, source,
       market, owner, general_contractor, architect, engineer, campaign_id, customer_id, gc_customer_id,
       facility_name, facility_location_id
@@ -206,17 +206,17 @@ const opportunities = {
     const query = `
       INSERT INTO opportunities (
         title, description, estimated_value, estimated_start_date, estimated_duration_days,
-        estimated_end_date,
+        estimated_end_date, expected_rfp_date,
         construction_type, project_type, location, location_group, stage_id, priority, assigned_to, source,
         market, owner, general_contractor, architect, engineer, campaign_id, customer_id, gc_customer_id,
         facility_name, facility_location_id, created_by, tenant_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
       RETURNING *
     `;
 
     const result = await pool.query(query, [
       title, description, estimated_value, estimated_start_date, estimated_duration_days,
-      estimated_end_date || null,
+      estimated_end_date || null, expected_rfp_date || null,
       typeValue, typeValue, location, location_group || null, stage_id, priority, assigned_to, source,
       market, owner, general_contractor, architect, engineer, campaign_id, customer_id || null, gc_customer_id || null,
       facility_name, facility_location_id || null, userId, tenantId
@@ -231,7 +231,7 @@ const opportunities = {
   async update(id, opportunityData, tenantId, userId = null) {
     const {
       title, description, estimated_value, estimated_start_date, estimated_duration_days,
-      estimated_end_date,
+      estimated_end_date, expected_rfp_date,
       construction_type, project_type, location, location_group, stage_id, priority, assigned_to, probability, lost_reason,
       market, owner, general_contractor, architect, engineer, campaign_id, customer_id, gc_customer_id,
       facility_name, facility_location_id, awarded_status, source
@@ -248,37 +248,38 @@ const opportunities = {
         estimated_start_date = COALESCE($4, estimated_start_date),
         estimated_duration_days = COALESCE($5, estimated_duration_days),
         estimated_end_date = COALESCE($6, estimated_end_date),
-        construction_type = COALESCE($7, construction_type),
-        project_type = COALESCE($8, project_type),
-        location = COALESCE($9, location),
-        location_group = COALESCE($10, location_group),
-        stage_id = COALESCE($11, stage_id),
-        priority = COALESCE($12, priority),
-        assigned_to = COALESCE($13, assigned_to),
-        probability = COALESCE($14, probability),
-        lost_reason = COALESCE($15, lost_reason),
-        market = COALESCE($16, market),
-        owner = COALESCE($17, owner),
-        general_contractor = $18,
-        architect = $19,
-        engineer = $20,
-        campaign_id = $21,
-        customer_id = $22,
-        gc_customer_id = $23,
-        facility_name = $24,
-        facility_location_id = $25,
-        awarded_status = COALESCE($26, awarded_status),
-        updated_by = COALESCE($27, updated_by),
+        expected_rfp_date = $7,
+        construction_type = COALESCE($8, construction_type),
+        project_type = COALESCE($9, project_type),
+        location = COALESCE($10, location),
+        location_group = COALESCE($11, location_group),
+        stage_id = COALESCE($12, stage_id),
+        priority = COALESCE($13, priority),
+        assigned_to = COALESCE($14, assigned_to),
+        probability = COALESCE($15, probability),
+        lost_reason = COALESCE($16, lost_reason),
+        market = COALESCE($17, market),
+        owner = COALESCE($18, owner),
+        general_contractor = $19,
+        architect = $20,
+        engineer = $21,
+        campaign_id = $22,
+        customer_id = $23,
+        gc_customer_id = $24,
+        facility_name = $25,
+        facility_location_id = $26,
+        awarded_status = COALESCE($27, awarded_status),
+        updated_by = COALESCE($28, updated_by),
         updated_at = CURRENT_TIMESTAMP,
         last_activity_at = CURRENT_TIMESTAMP,
-        source = COALESCE($28, source)
-      WHERE id = $29 AND tenant_id = $30
+        source = COALESCE($29, source)
+      WHERE id = $30 AND tenant_id = $31
       RETURNING *
     `;
 
     const result = await pool.query(query, [
       title, description, estimated_value, estimated_start_date, estimated_duration_days,
-      estimated_end_date || null,
+      estimated_end_date || null, expected_rfp_date || null,
       typeValue, typeValue, location, location_group || null, stage_id, priority, assigned_to, probability, lost_reason,
       market, owner, general_contractor || null, architect || null, engineer || null, campaign_id, customer_id, gc_customer_id,
       facility_name || null, facility_location_id, awarded_status || null, userId, source || null, id, tenantId

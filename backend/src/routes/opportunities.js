@@ -23,6 +23,7 @@ const TRACKED_FIELDS = {
   assigned_to: 'Assigned To',
   estimated_value: 'Estimated Value',
   estimated_start_date: 'Start Date',
+  expected_rfp_date: 'Expected RFP Date',
   priority: 'Priority',
   probability: 'Probability',
   awarded_status: 'Awarded Status',
@@ -33,7 +34,7 @@ const TRACKED_FIELDS = {
   source: 'Lead Source',
 };
 
-const DATE_FIELDS = new Set(['estimated_start_date']);
+const DATE_FIELDS = new Set(['estimated_start_date', 'expected_rfp_date']);
 
 // Normalize a date value (Date object or string) to YYYY-MM-DD for comparison
 function normalizeDate(val) {
@@ -487,6 +488,52 @@ router.put('/:id',
           title: 'Opportunity Stage Changed',
           message: `"${opportunity.title}" moved from ${oldName} to ${newName}`,
         });
+      }
+
+      // Notify newly assigned user if assigned_to changed
+      if (
+        oldOpportunity &&
+        req.body.assigned_to != null &&
+        String(oldOpportunity.assigned_to) !== String(req.body.assigned_to)
+      ) {
+        const assignedResult = await db.query(
+          `SELECT u.id AS user_id
+           FROM employees e
+           JOIN users u ON e.user_id = u.id
+           WHERE e.id = $1 AND u.is_active = true`,
+          [req.body.assigned_to]
+        );
+        const assigned = assignedResult.rows[0];
+        if (assigned && assigned.user_id !== req.user.id) {
+          const value = opportunity.estimated_value
+            ? `$${Math.round(Number(opportunity.estimated_value)).toLocaleString()}`
+            : '—';
+          const startDate = opportunity.estimated_start_date
+            ? new Date(opportunity.estimated_start_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+            : '—';
+          notify({
+            tenantId: req.tenantId,
+            entityType: 'opportunity',
+            entityId: opportunity.id,
+            eventType: 'assigned',
+            title: `Opportunity Assigned: ${opportunity.title}`,
+            message: `assigned you to an opportunity: ${opportunity.title}`,
+            link: '/sales-pipeline',
+            createdBy: req.user.id,
+            targetUserId: assigned.user_id,
+            contextName: 'Sales Pipeline',
+            emailSubject: `Opportunity Assigned: ${opportunity.title}`,
+            emailDetails: [
+              { label: 'Opportunity', value: opportunity.title },
+              { label: 'Company', value: opportunity.owner || '—' },
+              { label: 'Est. Value', value: value },
+              { label: 'Stage', value: opportunity.stage_name || '—' },
+              { label: 'Priority', value: opportunity.priority || '—' },
+              { label: 'Market', value: opportunity.market || '—' },
+              { label: 'Start Date', value: startDate },
+            ],
+          }).catch(() => {});
+        }
       }
 
       res.json(opportunity);

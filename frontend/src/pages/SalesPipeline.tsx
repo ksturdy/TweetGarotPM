@@ -906,6 +906,13 @@ const SalesPipeline: React.FC = () => {
         bValue = (bApiOpp?.general_contractor || '').toLowerCase();
         break;
       }
+      case 'rfpDate': {
+        const aApiOpp = apiOpportunities.find(o => o.id === a.id);
+        const bApiOpp = apiOpportunities.find(o => o.id === b.id);
+        aValue = aApiOpp?.expected_rfp_date || '';
+        bValue = bApiOpp?.expected_rfp_date || '';
+        break;
+      }
       case 'locationGroup': {
         const aApiOpp = apiOpportunities.find(o => o.id === a.id);
         const bApiOpp = apiOpportunities.find(o => o.id === b.id);
@@ -951,16 +958,17 @@ const SalesPipeline: React.FC = () => {
   // ===== Resizable columns =====
   const COLUMN_STORAGE_KEY = 'salesPipeline_columnWidths';
   const DEFAULT_COLUMN_WIDTHS: Record<string, number> = {
-    activity: 80,
-    name: 300,
-    dates: 150,
-    gc: 180,
-    location: 130,
-    locationGroup: 90,
-    value: 100,
-    weightedValue: 110,
-    stage: 130,
-    salesperson: 180,
+    activity: 65,
+    name: 320,
+    dates: 165,
+    gc: 200,
+    rfpDate: 85,
+    location: 155,
+    locationGroup: 70,
+    value: 80,
+    weightedValue: 90,
+    stage: 105,
+    salesperson: 150,
   };
   const COLUMN_KEYS = Object.keys(DEFAULT_COLUMN_WIDTHS);
   const MIN_COL_WIDTH = 50;
@@ -1426,6 +1434,15 @@ const SalesPipeline: React.FC = () => {
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
+                {searchTerm && (
+                  <button
+                    onClick={() => setSearchTerm('')}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '0 2px', lineHeight: 1, color: '#9ca3af', fontSize: '14px', display: 'flex', alignItems: 'center' }}
+                    title="Clear search"
+                  >
+                    ×
+                  </button>
+                )}
               </div>
             </div>
             <div className="sales-table-controls">
@@ -1637,6 +1654,10 @@ const SalesPipeline: React.FC = () => {
                   General Contractor <span className="sales-sort-icon">{sortColumn === 'gc' ? (sortDirection === 'asc' ? '↑' : '↓') : '↕'}</span>
                   <div className="col-resize-handle" onMouseDown={(e) => handleResizeStart('gc', e)} />
                 </th>
+                <th className="sales-sortable" onClick={() => handleSort('rfpDate')}>
+                  RFP Date <span className="sales-sort-icon">{sortColumn === 'rfpDate' ? (sortDirection === 'asc' ? '↑' : '↓') : '↕'}</span>
+                  <div className="col-resize-handle" onMouseDown={(e) => handleResizeStart('rfpDate', e)} />
+                </th>
                 <th>
                   Location
                   <div className="col-resize-handle" onMouseDown={(e) => handleResizeStart('location', e)} />
@@ -1702,6 +1723,25 @@ const SalesPipeline: React.FC = () => {
                       })()}
                     </td>
                     <td style={{ fontSize: '12px', color: '#64748b' }}>{apiOpp?.general_contractor || '-'}</td>
+                    <td style={{ fontSize: '12px', color: '#64748b', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="date"
+                        value={apiOpp?.expected_rfp_date ? String(apiOpp.expected_rfp_date).substring(0, 10) : ''}
+                        onChange={(e) => handleQuickUpdate(opp.id, 'expected_rfp_date', e.target.value || null)}
+                        style={{
+                          border: '1px solid transparent',
+                          borderRadius: '4px',
+                          background: 'transparent',
+                          fontSize: '11px',
+                          color: apiOpp?.expected_rfp_date ? '#64748b' : '#9ca3af',
+                          cursor: 'pointer',
+                          padding: '2px 4px',
+                          width: '100%',
+                        }}
+                        onMouseEnter={(e) => e.currentTarget.style.borderColor = '#e5e7eb'}
+                        onMouseLeave={(e) => e.currentTarget.style.borderColor = 'transparent'}
+                      />
+                    </td>
                     <td style={{ fontSize: '12px', color: '#64748b' }}>{apiOpp?.location || '-'}</td>
                     <td onClick={(e) => e.stopPropagation()}>
                       <select
