@@ -124,7 +124,7 @@ const ProgressBar: React.FC<{
         const done = completedSteps.has(num);
         const active = step === num;
         const visited = num <= maxStepReached;
-        const clickable = visited && !active;
+        const clickable = (done || visited) && !active;
         return (
           <React.Fragment key={label}>
             <div

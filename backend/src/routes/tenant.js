@@ -645,4 +645,29 @@ router.get('/usage', loadTenant, async (req, res, next) => {
   }
 });
 
+// =====================================================
+// LABOR SETTINGS
+// =====================================================
+
+router.get('/labor-settings', async (req, res, next) => {
+  try {
+    const tenant = await Tenant.findById(req.tenantId);
+    res.json(tenant?.settings?.laborSettings || {});
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch('/labor-settings', authorize('admin'), async (req, res, next) => {
+  try {
+    const { nominationsAutoApprove } = req.body;
+    const tenant = await Tenant.updateSettings(req.tenantId, {
+      laborSettings: { nominationsAutoApprove: Boolean(nominationsAutoApprove) },
+    });
+    res.json(tenant.settings.laborSettings || {});
+  } catch (error) {
+    next(error);
+  }
+});
+
 module.exports = router;

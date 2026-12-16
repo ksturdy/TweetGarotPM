@@ -502,4 +502,10 @@ export const laborApi = {
     if (excludeId) params.append('excludeId', String(excludeId));
     return api.get<{ conflicts: AssignmentConflict[] }>(`/project-assignments/conflicts?${params.toString()}`).then((r) => r.data.conflicts);
   },
+
+  getLaborSettings: () =>
+    api.get<{ nominationsAutoApprove?: boolean }>('/tenant/labor-settings').then((r) => r.data),
+
+  updateLaborSettings: (settings: { nominationsAutoApprove: boolean }) =>
+    api.patch<{ nominationsAutoApprove?: boolean }>('/tenant/labor-settings', settings).then((r) => r.data),
 };

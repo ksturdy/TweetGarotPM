@@ -2,6 +2,7 @@ const express = require('express');
 const ProjectAssignment = require('../models/ProjectAssignment');
 const AssignmentNotification = require('../models/AssignmentNotification');
 const Employee = require('../models/Employee');
+const Tenant = require('../models/Tenant');
 const { authenticate, authorize } = require('../middleware/auth');
 const { tenantContext } = require('../middleware/tenant');
 const emailService = require('../utils/emailService');
@@ -166,6 +167,12 @@ router.post('/project/:projectId', authorize('admin', 'manager'), async (req, re
       notes: req.body.notes,
       tags: req.body.tags,
     };
+    if (payload.status === 'planned') {
+      const tenant = await Tenant.findById(req.tenantId);
+      if (tenant?.settings?.laborSettings?.nominationsAutoApprove) {
+        payload.status = 'active';
+      }
+    }
     await ProjectAssignment.addToProject(payload, req.tenantId, req.user.id);
     const assignments = await ProjectAssignment.findByProjectId(req.params.projectId, req.tenantId);
     res.json(assignments);

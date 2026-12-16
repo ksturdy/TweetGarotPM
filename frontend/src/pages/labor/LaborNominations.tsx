@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { laborApi, NominationRecord, ASSIGNMENT_TRADES } from '../../services/labor';
+import ConfirmModal from '../../components/common/ConfirmModal';
 import { useTitanFeedback } from '../../context/TitanFeedbackContext';
 import PillFilter from '../../components/labor/PillFilter';
 import api from '../../services/api';
@@ -130,6 +131,43 @@ const LaborNominations: React.FC = () => {
 
   const pendingCount = rows?.length ?? 0;
 
+  // ── labor settings (auto-approve) ─────────────────────────────────────────
+  const { data: laborSettings } = useQuery({
+    queryKey: ['labor-settings'],
+    queryFn: () => laborApi.getLaborSettings(),
+  });
+
+  const autoApprove = laborSettings?.nominationsAutoApprove ?? false;
+
+  const autoApproveMut = useMutation({
+    mutationFn: (val: boolean) => laborApi.updateLaborSettings({ nominationsAutoApprove: val }),
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['labor-settings'] });
+      toast.success(data?.nominationsAutoApprove ? 'Auto-approve enabled — new nominations will be approved instantly.' : 'Auto-approve disabled.');
+    },
+    onError: () => toast.error('Could not update setting.'),
+  });
+
+  // ── approve all ───────────────────────────────────────────────────────────
+  const [confirmApproveAll, setConfirmApproveAll] = useState(false);
+  const [approvingAll, setApprovingAll] = useState(false);
+
+  const handleApproveAll = async () => {
+    if (!rows || rows.length === 0) return;
+    setApprovingAll(true);
+    setConfirmApproveAll(false);
+    try {
+      await Promise.all(rows.map((r) => laborApi.approveNomination(r.id)));
+      invalidate();
+      toast.success(`${rows.length} nomination${rows.length !== 1 ? 's' : ''} approved.`);
+    } catch {
+      toast.error('Some nominations could not be approved.');
+      invalidate();
+    } finally {
+      setApprovingAll(false);
+    }
+  };
+
   return (
     <div className="sales-container">
       <div className="sales-page-header">
@@ -153,8 +191,34 @@ const LaborNominations: React.FC = () => {
 
       <div className="sales-table-section">
         <div className="sales-table-header">
-          <div className="sales-table-title">Pending Nominations ({pendingCount})</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div className="sales-table-title">Pending Nominations ({pendingCount})</div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', color: '#475569', fontWeight: 500, cursor: 'pointer', userSelect: 'none' }}>
+              <div
+                onClick={() => !autoApproveMut.isPending && autoApproveMut.mutate(!autoApprove)}
+                style={{
+                  width: 36, height: 20, borderRadius: 10, background: autoApprove ? '#16a34a' : '#cbd5e1',
+                  position: 'relative', cursor: 'pointer', transition: 'background 0.2s', flexShrink: 0,
+                }}
+              >
+                <div style={{
+                  position: 'absolute', top: 2, left: autoApprove ? 18 : 2, width: 16, height: 16,
+                  borderRadius: '50%', background: 'white', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                }} />
+              </div>
+              Auto-approve
+            </label>
+          </div>
           <div className="sales-table-controls">
+            {pendingCount > 0 && (
+              <button
+                onClick={() => setConfirmApproveAll(true)}
+                disabled={approvingAll}
+                style={{ background: '#dcfce7', color: '#16a34a', border: '1px solid #16a34a33', borderRadius: 6, padding: '0.3rem 0.9rem', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
+              >
+                {approvingAll ? 'Approving…' : `✓ Approve All (${pendingCount})`}
+              </button>
+            )}
             <div className="sales-search-box">
               <span>🔍</span>
               <input
@@ -237,6 +301,16 @@ const LaborNominations: React.FC = () => {
           </div>
         )}
       </div>
+
+      <ConfirmModal
+        isOpen={confirmApproveAll}
+        title="Approve All Nominations"
+        message={`Approve all ${pendingCount} pending nomination${pendingCount !== 1 ? 's' : ''}? This will mark them all as active crew assignments.`}
+        confirmLabel={`Approve All (${pendingCount})`}
+        isPending={approvingAll}
+        onConfirm={handleApproveAll}
+        onCancel={() => setConfirmApproveAll(false)}
+      />
     </div>
   );
 };

@@ -38,7 +38,7 @@ class Employee {
 
     if (filters.search) {
       params.push(`%${filters.search}%`);
-      query += ` AND (e.first_name ILIKE $${params.length} OR e.last_name ILIKE $${params.length} OR e.email ILIKE $${params.length})`;
+      query += ` AND (e.first_name ILIKE $${params.length} OR e.last_name ILIKE $${params.length} OR e.email ILIKE $${params.length} OR CONCAT(e.first_name, ' ', e.last_name) ILIKE $${params.length})`;
     }
 
     query += ` ORDER BY e.last_name, e.first_name`;
