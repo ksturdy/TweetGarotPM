@@ -2403,7 +2403,7 @@ const GanttRow: React.FC<{
         <PhaseGCLinkChips item={item} projectId={projectId} variant="badge" compact />
       </div>
       <div style={{ ...cellStyle, width: ganttCols.phase, minWidth: 0, padding: '0 0.4rem', gap: '4px', overflow: 'hidden', cursor: 'pointer', flexShrink: 0 }}
-        onClick={() => onEdit(item)} title={item.name}>
+        onClick={() => onEdit(item)}>
         {item.cost_types?.map(ct => (
           <span key={ct} style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', backgroundColor: COST_TYPE_COLORS[ct], flexShrink: 0 }} />
         ))}
