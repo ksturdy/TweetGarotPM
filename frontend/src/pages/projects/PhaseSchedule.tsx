@@ -11,7 +11,7 @@ import { scheduleSegmentsService, SEGMENT_DEFINITIONS } from '../../services/sch
 import PhaseGCLinkChips, { UnlinkAllButton } from '../../components/phaseSchedule/PhaseGCLinkChips';
 import WeeklyProductionGrid from '../../components/phaseSchedule/WeeklyProductionGrid';
 import { ContourType, contourOptions, getContourMultipliers, ContourVisual } from '../../utils/contours';
-import { format, addMonths, addDays, addWeeks, addQuarters, startOfMonth, startOfWeek, startOfQuarter, getQuarter, differenceInMonths, differenceInCalendarDays, startOfDay, eachDayOfInterval, isWeekend } from 'date-fns';
+import { format, addMonths, addDays, addWeeks, addQuarters, startOfMonth, startOfWeek, startOfQuarter, startOfYear, getQuarter, differenceInMonths, differenceInCalendarDays, startOfDay, eachDayOfInterval, isWeekend } from 'date-fns';
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, BarElement, ArcElement, Filler, Tooltip, Legend } from 'chart.js';
 import { Line, Bar, Doughnut, Chart as ReactChart } from 'react-chartjs-2';
 import { CopyChartCard } from '../../components/shared/CopyChartCard';
@@ -471,7 +471,7 @@ const generateMonths = (start: Date, end: Date): Date[] => {
 };
 
 // Period zoom for the monthly-distribution columns. Week starts Monday.
-const PERIOD_OPTIONS = ['week', 'month', 'quarter'] as const;
+const PERIOD_OPTIONS = ['week', 'month', 'quarter', 'year'] as const;
 type Period = typeof PERIOD_OPTIONS[number];
 
 const CT_LABELS: Record<number, string> = { 1: 'Labor', 2: 'Material', 3: 'Subcontracts', 4: 'Rentals', 5: 'MEP Equip.', 6: 'Gen. Cond.' };
@@ -485,21 +485,25 @@ const isShopItem = (item: { phase_code_display?: string | null }): boolean =>
 const startOfPeriod = (d: Date, period: Period): Date => {
   if (period === 'week') return startOfWeek(d, { weekStartsOn: 1 });
   if (period === 'quarter') return startOfQuarter(d);
+  if (period === 'year') return startOfYear(d);
   return startOfMonth(d);
 };
 const addPeriod = (d: Date, n: number, period: Period): Date => {
   if (period === 'week') return addWeeks(d, n);
   if (period === 'quarter') return addQuarters(d, n);
+  if (period === 'year') return addMonths(d, n * 12);
   return addMonths(d, n);
 };
 const periodKey = (d: Date, period: Period): string => {
   if (period === 'week') return format(d, "yyyy-'W'") + format(d, 'MM-dd');
   if (period === 'quarter') return `${format(d, 'yyyy')}-Q${getQuarter(d)}`;
+  if (period === 'year') return format(d, 'yyyy');
   return format(d, 'yyyy-MM');
 };
 const periodLabel = (d: Date, period: Period): string => {
   if (period === 'week') return format(d, 'MMM d');
   if (period === 'quarter') return `Q${getQuarter(d)} ${format(d, 'yy')}`;
+  if (period === 'year') return format(d, 'yyyy');
   return format(d, 'MMM yy');
 };
 const generatePeriods = (start: Date, end: Date, period: Period): Date[] => {
@@ -527,8 +531,9 @@ const hoursPerWorkerPerPeriod = (shift: ShiftKey, period: Period): number => {
   const { days, hours } = SHIFT_BASE[shift];
   const perWeek = days * hours;
   if (period === 'week') return perWeek;
-  if (period === 'quarter') return perWeek * 13;     // 52 weeks / 4 quarters
-  return perWeek * 52 / 12;                          // monthly average
+  if (period === 'quarter') return perWeek * 13;
+  if (period === 'year') return perWeek * 52;
+  return perWeek * 52 / 12;
 };
 const SHIFT_HRS_PER_MONTH: Record<string, number> = {
   '5/8':  hoursPerWorkerPerPeriod('5/8',  'month'),  // 173.33
@@ -547,6 +552,7 @@ const hpwpFromDay = (s: DayShift, period: Period): number => {
   const perWeek = weeklyHrsFromDay(s);
   if (period === 'week') return perWeek;
   if (period === 'quarter') return perWeek * 13;
+  if (period === 'year') return perWeek * 52;
   return perWeek * 52 / 12;
 };
 const avgDayShiftFrom = (settings: Record<string, DayShift>, keys: string[]): DayShift => {
@@ -6052,7 +6058,7 @@ const PhaseSchedule: React.FC = () => {
               {/* Grid zoom toolbar — mirrors Gantt zoom toolbar */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', justifyContent: 'flex-end' }}>
                 <span style={{ fontSize: '0.65rem', color: '#94a3b8', marginRight: 4 }}>Zoom:</span>
-                {(['week', 'month', 'quarter'] as Period[]).map(z => (
+                {(['week', 'month', 'quarter', 'year'] as Period[]).map(z => (
                   <button key={z} onClick={() => setPeriod(z)}
                     style={{ padding: '2px 10px', fontSize: '0.7rem', fontWeight: 600, cursor: 'pointer', borderRadius: 4,
                       background: period === z ? '#3b82f6' : '#fff', color: period === z ? '#fff' : '#64748b',
