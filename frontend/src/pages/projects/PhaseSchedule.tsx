@@ -2156,6 +2156,19 @@ const GanttView: React.FC<{
   xToDateRef.current = xToDate;
 
   return (
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
+      {/* Zoom toolbar */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', justifyContent: 'flex-end' }}>
+        <span style={{ fontSize: '0.65rem', color: '#94a3b8', marginRight: 4 }}>Zoom:</span>
+        {(['week', 'month', 'quarter', 'year'] as GanttZoom[]).map(z => (
+          <button key={z} onClick={() => setGanttZoom(z)}
+            style={{ padding: '2px 10px', fontSize: '0.7rem', fontWeight: 600, cursor: 'pointer', borderRadius: 4,
+              background: ganttZoom === z ? '#3b82f6' : '#fff', color: ganttZoom === z ? '#fff' : '#64748b',
+              border: `1px solid ${ganttZoom === z ? '#3b82f6' : '#cbd5e1'}` }}>
+            {z.charAt(0).toUpperCase() + z.slice(1)}
+          </button>
+        ))}
+      </div>
     <div style={{ display: 'flex', overflow: 'hidden', border: '1px solid #cbd5e1' }}>
       {/* Left panel - task list grid */}
       <div style={{ width: leftPanelWidth, flexShrink: 0, overflow: 'auto' }}>
@@ -2287,17 +2300,6 @@ const GanttView: React.FC<{
                 {periodLabel(m)}
               </div>
             ))}
-            {/* Zoom toggle buttons */}
-            <div style={{ position: 'absolute', top: 2, right: 8, display: 'flex', gap: 2, zIndex: 2 }}>
-              {(['week', 'month', 'quarter', 'year'] as GanttZoom[]).map(z => (
-                <button key={z} onClick={() => setGanttZoom(z)}
-                  style={{ padding: '1px 6px', fontSize: '0.6rem', fontWeight: 600, cursor: 'pointer', borderRadius: 3,
-                    background: ganttZoom === z ? '#3b82f6' : '#fff', color: ganttZoom === z ? '#fff' : '#64748b',
-                    border: `1px solid ${ganttZoom === z ? '#3b82f6' : '#cbd5e1'}` }}>
-                  {z.charAt(0).toUpperCase() + z.slice(1)}
-                </button>
-              ))}
-            </div>
           </div>
 
           {costTypeGroups.map(group => {
@@ -2470,6 +2472,7 @@ const GanttView: React.FC<{
           onClose={() => setShowGanttChooser(false)}
         />
       )}
+    </div>
     </div>
   );
 };
