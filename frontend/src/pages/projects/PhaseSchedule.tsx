@@ -2419,14 +2419,21 @@ const GanttView: React.FC<{
                             }} />
                           <span style={{ fontSize: '0.65rem', color: '#1e293b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1, position: 'relative', zIndex: 1 }}>
                             {item.name}
-                            {pctCompG > 0 && (
-                              <span style={{ marginLeft: 5, fontWeight: 700, color: isPastDueG ? '#fff' : '#1e293b', opacity: 0.85 }}>
-                                {pctCompG}%{item.quantity_uom ? ` · ${item.quantity_uom}` : ''}
-                              </span>
-                            )}
-                            {pctCompG === 0 && item.quantity_uom && (
-                              <span style={{ marginLeft: 5, opacity: 0.65, color: '#1e293b' }}>{item.quantity_uom}</span>
-                            )}
+                            {startDate && endDate && (() => {
+                              const totalDays = differenceInCalendarDays(endDate, startDate);
+                              const pctDur = totalDays > 0
+                                ? Math.min(100, Math.max(0, Math.round(differenceInCalendarDays(today, startDate) / totalDays * 100)))
+                                : 0;
+                              const labelColor = isPastDueG ? '#fff' : '#1e293b';
+                              return (
+                                <span style={{ marginLeft: 6, fontWeight: 700, color: labelColor, opacity: 0.9 }}>
+                                  {pctDur}%<span style={{ fontWeight: 400, opacity: 0.6, margin: '0 3px' }}>dur</span>
+                                  {'·'}
+                                  <span style={{ marginLeft: 3 }}>{pctCompG}%</span>
+                                  {item.quantity_uom && <span style={{ fontWeight: 400, opacity: 0.6, marginLeft: 2 }}>{item.quantity_uom}</span>}
+                                </span>
+                              );
+                            })()}
                           </span>
                           {/* Right resize handle */}
                           <div style={{
