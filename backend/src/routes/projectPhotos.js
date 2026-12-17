@@ -200,6 +200,21 @@ router.put('/:id', async (req, res) => {
 });
 
 /**
+ * PATCH /api/project-photos/:id/favorite
+ * Toggle the is_favorite flag on a photo
+ */
+router.patch('/:id/favorite', async (req, res) => {
+  try {
+    const photo = await ProjectPhoto.toggleFavorite(req.params.id, req.tenantId);
+    if (!photo) return res.status(404).json({ error: 'Photo not found' });
+    res.json(photo);
+  } catch (err) {
+    console.error('Error toggling photo favorite:', err);
+    res.status(500).json({ error: 'Failed to update photo' });
+  }
+});
+
+/**
  * DELETE /api/project-photos/:id
  */
 router.delete('/:id', async (req, res) => {

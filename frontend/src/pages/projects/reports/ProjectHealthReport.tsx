@@ -16,6 +16,8 @@ import { fieldIssuesApi } from '../../../services/fieldIssues';
 import { projectionNotesApi } from '../../../services/projectionNotes';
 import { scheduleSegmentsService, SEGMENT_DEFINITIONS, type SegmentCosts, type ScheduleSegment } from '../../../services/scheduleSegments';
 import { getContourMultipliers, type ContourType } from '../../../utils/contours';
+import { projectHealthAnalysisApi, type AnalysisImage } from '../../../services/projectHealthAnalysis';
+import { projectPhotosApi, type ProjectPhoto } from '../../../services/projectPhotos';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Filler, Tooltip, Legend);
 
@@ -114,6 +116,8 @@ function distributeMonthlyH(
 // ─── Section definitions ───────────────────────────────────────────────────────
 
 type SectionId =
+  | 'ai_analysis'
+  | 'progress_photos'
   | 'health_summary'
   | 'financial_summary'
   | 'labor_hours'
@@ -132,6 +136,8 @@ interface SectionDef {
 }
 
 const SECTIONS: SectionDef[] = [
+  { id: 'ai_analysis', label: 'Titan AI Analysis', description: 'AI-generated project health narrative — financials, labor, schedule, risks & opportunities' },
+  { id: 'progress_photos', label: 'Progress Photos', description: 'Selected project photos — up to 10 in a dedicated photo section' },
   { id: 'health_summary', label: 'Health Summary', description: 'Status overview — margin, labor, RFIs, submittals, issues, change orders' },
   { id: 'financial_summary', label: 'Financial Summary', description: 'Estimate vs projected vs JTD by cost category' },
   { id: 'labor_hours', label: 'Labor Hours', description: 'Hours by trade — Pipefitter, Sheet Metal, Plumbing' },
@@ -175,6 +181,21 @@ const ProjectHealthReport: React.FC = () => {
   });
   const [exporting, setExporting] = useState(false);
 
+  // Report images state
+  const [reportImages, setReportImages] = useState<{ id: string; preview: string; b64: string; mediaType: string; name: string; isHero: boolean; libraryId?: number }[]>([]);
+  const imgUploadRef = useRef<HTMLInputElement>(null);
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [libraryPick, setLibraryPick] = useState<number[]>([]);
+  const [libraryAdding, setLibraryAdding] = useState(false);
+
+  // AI analysis state
+  const [aiAnalysis, setAiAnalysis] = useState<string | null>(null);
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [schedulingMode, setSchedulingMode] = useState<'cost_type' | 'phase'>(() => {
+    return (localStorage.getItem(`health-report-sched-mode-${pid}`) as 'cost_type' | 'phase') ?? 'cost_type';
+  });
+
   // Persist section selection
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY(pid), JSON.stringify(enabled));
@@ -215,6 +236,7 @@ const ProjectHealthReport: React.FC = () => {
   const { data: gainFadeNotes = [] } = useQuery({ queryKey: ['projectionNotes', pid], queryFn: () => projectionNotesApi.list(pid, { type: 'gain_fade' }).then(r => r.data), enabled: !!pid });
   const { data: segmentsData } = useQuery({ queryKey: ['schedule-segments', pid], queryFn: () => scheduleSegmentsService.getSegments(pid), enabled: !!pid });
   const { data: segCosts = [] } = useQuery({ queryKey: ['schedule-segment-costs', pid], queryFn: () => scheduleSegmentsService.getCosts(pid), enabled: !!pid });
+  const { data: libraryPhotos = [], isLoading: libraryLoading } = useQuery({ queryKey: ['project-photos', pid], queryFn: () => projectPhotosApi.getByProject(pid).then(r => r.data), enabled: showLibrary && !!pid });
 
   const segmentMap = useMemo(() => new Map((segmentsData?.segments ?? []).map(s => [s.segment_key, s])), [segmentsData]);
   const costsMap   = useMemo(() => new Map((segCosts as SegmentCosts[]).map(c => [c.segment_key, c])), [segCosts]);
@@ -357,11 +379,123 @@ const ProjectHealthReport: React.FC = () => {
     ];
   }, [contract, costSummary]);
 
+  // ─── AI Analysis ───────────────────────────────────────────────────────────
+
+  const handleSchedulingModeChange = (mode: 'cost_type' | 'phase') => {
+    setSchedulingMode(mode);
+    localStorage.setItem(`health-report-sched-mode-${pid}`, mode);
+  };
+
+  const handleGenerateAnalysis = async () => {
+    setAiGenerating(true);
+    setAiError(null);
+    try {
+      const images: AnalysisImage[] = reportImages
+        .filter(r => r.isHero)
+        .slice(0, 3)
+        .map(img => ({ mediaType: img.mediaType, data: img.b64 }));
+      const { data } = await projectHealthAnalysisApi.analyze(pid, { schedulingMode, images });
+      setAiAnalysis(data.analysis);
+    } catch (err: any) {
+      const msg = err?.response?.data?.error ?? err?.message ?? 'Failed to generate analysis';
+      setAiError(msg);
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const handleImgUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (!files.length) return;
+    if (imgUploadRef.current) imgUploadRef.current.value = '';
+    const remaining = 10 - reportImages.length;
+    const toAdd = files.slice(0, remaining);
+    const newImgs = await Promise.all(toAdd.map(file => new Promise<typeof reportImages[0]>(resolve => {
+      const id = `${Date.now()}-${Math.random()}`;
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const dataUrl = reader.result as string;
+        const [header, b64] = dataUrl.split(',');
+        const mediaType = header.match(/data:([^;]+)/)?.[1] ?? 'image/jpeg';
+        resolve({ id, preview: dataUrl, b64, mediaType, name: file.name, isHero: false });
+      };
+      reader.readAsDataURL(file);
+    })));
+    setReportImages(prev => [...prev, ...newImgs].slice(0, 10));
+  };
+
+  const toggleHero = (id: string) => {
+    setReportImages(prev => {
+      const img = prev.find(r => r.id === id);
+      if (!img) return prev;
+      const heroCount = prev.filter(r => r.isHero).length;
+      if (!img.isHero && heroCount >= 3) return prev;
+      return prev.map(r => r.id === id ? { ...r, isHero: !r.isHero } : r);
+    });
+  };
+
+  const removeImg = (id: string) => {
+    setReportImages(prev => prev.filter(r => r.id !== id));
+  };
+
+  const fetchPhotoAsB64 = async (url: string): Promise<{ b64: string; mediaType: string } | null> => {
+    try {
+      const token = localStorage.getItem('token');
+      return await new Promise(resolve => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.responseType = 'blob';
+        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.onload = () => {
+          if (xhr.status !== 200) { resolve(null); return; }
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const dataUrl = reader.result as string;
+            const [header, b64] = dataUrl.split(',');
+            const mediaType = header.match(/data:([^;]+)/)?.[1] ?? 'image/jpeg';
+            resolve({ b64, mediaType });
+          };
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(xhr.response);
+        };
+        xhr.onerror = () => resolve(null);
+        xhr.send();
+      });
+    } catch { return null; }
+  };
+
+  const handleLibraryConfirm = async () => {
+    if (!libraryPick.length) return;
+    setLibraryAdding(true);
+    const selected = libraryPhotos.filter(p => libraryPick.includes(p.id));
+    const remaining = 10 - reportImages.length;
+    const newImgs = await Promise.all(selected.slice(0, remaining).map(async p => {
+      const result = await fetchPhotoAsB64(p.feed_url ?? p.url);
+      return {
+        id: `lib-${p.id}`,
+        preview: p.thumb_url ?? p.feed_url ?? p.url,
+        b64: result?.b64 ?? '',
+        mediaType: result?.mediaType ?? 'image/jpeg',
+        name: p.caption || p.file_name,
+        isHero: false,
+        libraryId: p.id,
+      };
+    }));
+    setReportImages(prev => [...prev, ...newImgs.filter(img => img.b64)].slice(0, 10));
+    setLibraryAdding(false);
+    setShowLibrary(false);
+    setLibraryPick([]);
+  };
+
   // ─── PDF Export ────────────────────────────────────────────────────────────
 
   const handleExportPdf = async () => {
     if (enabled.length === 0) return;
     setExporting(true);
+
+    // Hero and progress images from local upload state
+    const heroImgs = reportImages.filter(r => r.isHero);
+    const progressImgs = reportImages;
 
     try {
       const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
@@ -433,6 +567,130 @@ const ProjectHealthReport: React.FC = () => {
         doc.text(`• ${s.label}`, 50, y);
         y += 12;
       });
+
+      // ── Cover hero images ────────────────────────────────────────────────────
+      if (heroImgs.length > 0) {
+        const heroY = ph - 190;
+        const cols = heroImgs.length;
+        const gap = 8;
+        const totalGaps = (cols - 1) * gap;
+        const imgW = (pw - 80 - totalGaps) / cols;
+        const imgH = imgW * 0.62;
+        for (let i = 0; i < heroImgs.length; i++) {
+          const img = heroImgs[i];
+          if (!img.b64) continue;
+          const ix = 40 + i * (imgW + gap);
+          try {
+            doc.addImage(`data:${img.mediaType};base64,${img.b64}`, 'JPEG', ix, heroY, imgW, imgH);
+          } catch { /* skip */ }
+          if (img.name) {
+            doc.setFontSize(6.5);
+            doc.setFont('helvetica', 'italic');
+            doc.setTextColor(...SLATE);
+            doc.text(img.name, ix + imgW / 2, heroY + imgH + 10, { align: 'center', maxWidth: imgW });
+          }
+        }
+      }
+
+      footer();
+
+      // ── AI Analysis ─────────────────────────────────────────────────────────
+      if (on('ai_analysis') && aiAnalysis) {
+        doc.addPage();
+        accentBar();
+        y = 18;
+
+        // Section header with gradient-style look
+        doc.setFillColor(...NAVY);
+        doc.rect(40, y, pw - 80, 22, 'F');
+        doc.setFillColor(...ORANGE);
+        doc.rect(40, y, 4, 22, 'F');
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(255, 255, 255);
+        doc.text('TITAN AI HEALTH ANALYSIS', 52, y + 15);
+        doc.setFontSize(7);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(180, 180, 200);
+        doc.text(`Generated ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · Powered by Claude`, pw - 42, y + 15, { align: 'right' });
+        y += 32;
+
+        // Render AI analysis text with auto-wrap, section-label bold detection
+        doc.setFontSize(8.5);
+        const pageWidth = pw - 80;
+        const lines_text = aiAnalysis.split('\n');
+        for (const rawLine of lines_text) {
+          const line = rawLine.trim();
+          if (!line) { y += 5; continue; }
+
+          // Detect section headers (all-caps lines like "FINANCIAL PERFORMANCE")
+          const isHeader = /^[A-Z][A-Z &'/]+$/.test(line) && line.length > 4;
+          if (isHeader) {
+            if (y > ph - 60) { doc.addPage(); accentBar(); footer(); y = 30; }
+            y += 4;
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(...ORANGE);
+            doc.setFontSize(8);
+            doc.text(line, 40, y);
+            doc.setDrawColor(...ORANGE);
+            doc.line(40, y + 2, 40 + doc.getTextWidth(line), y + 2);
+            y += 10;
+            doc.setFont('helvetica', 'normal');
+            doc.setTextColor(30, 41, 59);
+            doc.setFontSize(8.5);
+          } else {
+            const wrapped = doc.splitTextToSize(line, pageWidth);
+            for (const wl of wrapped) {
+              if (y > ph - 50) { doc.addPage(); accentBar(); footer(); y = 30; }
+              doc.setFont('helvetica', 'normal');
+              doc.setTextColor(30, 41, 59);
+              doc.setFontSize(8.5);
+              doc.text(wl, 40, y);
+              y += 11;
+            }
+          }
+        }
+
+        footer();
+      }
+
+      // ── Progress Photos ──────────────────────────────────────────────────────
+      if (on('progress_photos') && progressImgs.length > 0) {
+        doc.addPage();
+        accentBar();
+        y = sectionHeader('Progress Photos', 18);
+        y += 4;
+
+        const COLS = 3;
+        const GAP = 10;
+        const imgW = (pw - 80 - (COLS - 1) * GAP) / COLS;
+        const imgH = imgW * 0.67;
+        const cellH = imgH + 20;
+        let rowY = y;
+        let colIdx = 0;
+
+        for (let i = 0; i < progressImgs.length; i++) {
+          if (colIdx === 0 && i > 0 && rowY + cellH > ph - 40) {
+            doc.addPage(); accentBar(); footer(); rowY = 30;
+          }
+          const ix = 40 + colIdx * (imgW + GAP);
+          const img = progressImgs[i];
+          if (img.b64) {
+            try {
+              doc.addImage(`data:${img.mediaType};base64,${img.b64}`, 'JPEG', ix, rowY, imgW, imgH);
+            } catch { /* skip */ }
+            if (img.name) {
+              doc.setFontSize(7);
+              doc.setFont('helvetica', 'italic');
+              doc.setTextColor(...SLATE);
+              doc.text(img.name, ix + imgW / 2, rowY + imgH + 10, { align: 'center', maxWidth: imgW });
+            }
+          }
+          colIdx++;
+          if (colIdx >= COLS) { colIdx = 0; rowY += cellH + 8; }
+        }
+        footer();
+      }
 
       // ── Health Summary ───────────────────────────────────────────────────────
       if (on('health_summary')) {
@@ -913,6 +1171,13 @@ const ProjectHealthReport: React.FC = () => {
 
   return (
     <div style={{ padding: '1.5rem', maxWidth: 1140 }}>
+      <style>{`
+        @keyframes thr-spin { to { transform: rotate(360deg); } }
+        @keyframes thr-pulse { 0%,100% { text-shadow: 0 0 20px rgba(96,165,250,0.5); transform: scale(1); } 50% { text-shadow: 0 0 40px rgba(96,165,250,0.8), 0 0 60px rgba(52,211,153,0.4); transform: scale(1.05); } }
+        @keyframes thr-msgs { 0%,13% { opacity:0; transform:translateY(10px); } 3%,10% { opacity:1; transform:translateY(0); } 16%,100% { opacity:0; transform:translateY(-10px); } }
+        @keyframes thr-shimmer { 0% { background-position:0% 0%; } 100% { background-position:300% 0%; } }
+        @keyframes thr-grow { 0%{width:5%} 20%{width:25%} 40%{width:45%} 60%{width:65%} 80%{width:85%} 100%{width:95%} }
+      `}</style>
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.5rem' }}>
         <div>
@@ -950,6 +1215,169 @@ const ProjectHealthReport: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {/* ── Report Images Card ──────────────────────────────────────────────── */}
+      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden', marginBottom: '2rem' }}>
+        <div style={{ padding: '0.875rem 1.25rem', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <span style={{ fontWeight: 600, fontSize: '0.9rem', color: '#0f172a' }}>Report Images</span>
+            <span style={{ fontSize: '0.75rem', color: '#94a3b8', marginLeft: 10 }}>
+              Upload up to 10 photos · ★ up to 3 as hero images for the cover · all appear in Progress Photos section
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>{reportImages.length}/10</span>
+            <input ref={imgUploadRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={handleImgUpload} />
+            <button
+              onClick={() => setShowLibrary(true)}
+              disabled={reportImages.length >= 10}
+              style={{ padding: '6px 14px', border: '1px solid #64748b', borderRadius: 7, cursor: reportImages.length >= 10 ? 'default' : 'pointer', fontSize: '0.8rem', fontWeight: 600, background: '#f8fafc', color: '#475569', opacity: reportImages.length >= 10 ? 0.5 : 1 }}
+            >
+              From Library
+            </button>
+            <button
+              onClick={() => imgUploadRef.current?.click()}
+              disabled={reportImages.length >= 10}
+              style={{ padding: '6px 14px', border: '1px solid #3b82f6', borderRadius: 7, cursor: reportImages.length >= 10 ? 'default' : 'pointer', fontSize: '0.8rem', fontWeight: 600, background: '#eff6ff', color: '#3b82f6', opacity: reportImages.length >= 10 ? 0.5 : 1 }}
+            >
+              + Upload New
+            </button>
+          </div>
+        </div>
+        <div style={{ padding: '1rem 1.25rem' }}>
+          {reportImages.length === 0 ? (
+            <div style={{ border: '2px dashed #e2e8f0', borderRadius: 8, padding: '2rem', textAlign: 'center', color: '#94a3b8' }}>
+              <div style={{ fontSize: '2rem', marginBottom: 8 }}>📷</div>
+              <div style={{ fontSize: '0.875rem', color: '#94a3b8' }}>No photos added yet — use the buttons above to add from library or upload new</div>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 10 }}>
+              {reportImages.map(img => {
+                const heroIdx = reportImages.filter(r => r.isHero).indexOf(img);
+                return (
+                  <div
+                    key={img.id}
+                    style={{ position: 'relative', borderRadius: 8, overflow: 'hidden', border: `2px solid ${img.isHero ? '#f97316' : '#e2e8f0'}` }}
+                  >
+                    <img
+                      src={img.preview}
+                      alt={img.name}
+                      style={{ width: '100%', aspectRatio: '4/3', objectFit: 'cover', display: 'block' }}
+                    />
+                    {img.isHero && (
+                      <div style={{ position: 'absolute', top: 5, left: 5, background: '#f97316', color: '#fff', borderRadius: 4, padding: '1px 6px', fontSize: '0.6rem', fontWeight: 700 }}>
+                        HERO {heroIdx + 1}
+                      </div>
+                    )}
+                    <button
+                      onClick={() => toggleHero(img.id)}
+                      title={img.isHero ? 'Remove hero' : reportImages.filter(r => r.isHero).length >= 3 ? 'Hero limit reached (3 max)' : 'Mark as hero image'}
+                      style={{
+                        position: 'absolute', top: 4, right: 4, width: 24, height: 24, borderRadius: '50%', border: 'none', cursor: 'pointer',
+                        background: img.isHero ? '#f97316' : 'rgba(0,0,0,0.45)', color: '#fff', fontSize: '0.75rem',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}
+                    >★</button>
+                    <button
+                      onClick={() => removeImg(img.id)}
+                      style={{ position: 'absolute', bottom: 4, right: 4, width: 20, height: 20, borderRadius: '50%', border: 'none', cursor: 'pointer', background: 'rgba(0,0,0,0.5)', color: '#fff', fontSize: '0.7rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    >×</button>
+                    <div style={{ position: 'absolute', bottom: 0, left: 0, right: 32, background: 'linear-gradient(transparent, rgba(0,0,0,0.6))', padding: '1rem 6px 5px', fontSize: '0.6rem', color: '#fff', lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {img.name}
+                    </div>
+                  </div>
+                );
+              })}
+              {reportImages.length < 10 && (
+                <div style={{ borderRadius: 8, border: '2px dashed #bfdbfe', background: '#eff6ff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', aspectRatio: '4/3', gap: 6 }}>
+                  <button onClick={() => setShowLibrary(true)} style={{ padding: '4px 10px', border: '1px solid #94a3b8', borderRadius: 5, cursor: 'pointer', fontSize: '0.7rem', fontWeight: 600, background: '#f8fafc', color: '#475569' }}>Library</button>
+                  <button onClick={() => imgUploadRef.current?.click()} style={{ padding: '4px 10px', border: '1px solid #3b82f6', borderRadius: 5, cursor: 'pointer', fontSize: '0.7rem', fontWeight: 600, background: '#eff6ff', color: '#3b82f6' }}>Upload</button>
+                </div>
+              )}
+            </div>
+          )}
+          {reportImages.filter(r => r.isHero).length > 0 && (
+            <div style={{ marginTop: 10, fontSize: '0.75rem', color: '#64748b' }}>
+              ★ {reportImages.filter(r => r.isHero).length} hero image{reportImages.filter(r => r.isHero).length > 1 ? 's' : ''} will appear on the PDF cover · all {reportImages.length} image{reportImages.length > 1 ? 's' : ''} appear in the Progress Photos section
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Photo library modal */}
+      {showLibrary && (
+        <>
+          <div onClick={() => { setShowLibrary(false); setLibraryPick([]); }} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1000, backdropFilter: 'blur(2px)' }} />
+          <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', width: 'min(860px,95vw)', maxHeight: '88vh', background: '#fff', borderRadius: 12, zIndex: 1001, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }}>
+            {/* Header */}
+            <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '1rem', color: '#0f172a' }}>Photo Library</div>
+                <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 2 }}>
+                  {libraryPick.length > 0 ? `${libraryPick.length} selected` : 'Click photos to select'} · {10 - reportImages.length} slot{10 - reportImages.length !== 1 ? 's' : ''} remaining
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  onClick={handleLibraryConfirm}
+                  disabled={libraryPick.length === 0 || libraryAdding}
+                  style={{ padding: '7px 18px', background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 7, cursor: libraryPick.length === 0 || libraryAdding ? 'default' : 'pointer', fontSize: '0.875rem', fontWeight: 600, opacity: libraryPick.length === 0 ? 0.5 : 1 }}
+                >
+                  {libraryAdding ? 'Loading…' : `Add${libraryPick.length > 0 ? ` (${libraryPick.length})` : ''} to Report`}
+                </button>
+                <button onClick={() => { setShowLibrary(false); setLibraryPick([]); }} style={{ width: 32, height: 32, border: '1px solid #e2e8f0', borderRadius: 7, cursor: 'pointer', background: '#f8fafc', color: '#64748b', fontSize: '1.1rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
+              </div>
+            </div>
+            {/* Grid */}
+            <div style={{ flex: 1, overflowY: 'auto', padding: '1rem 1.25rem' }}>
+              {libraryLoading ? (
+                <div style={{ textAlign: 'center', color: '#94a3b8', padding: '3rem' }}>Loading photos…</div>
+              ) : libraryPhotos.length === 0 ? (
+                <div style={{ textAlign: 'center', color: '#94a3b8', padding: '3rem' }}>
+                  <div style={{ fontSize: '2rem', marginBottom: 8 }}>📷</div>
+                  <div style={{ fontSize: '0.875rem' }}>No photos in this project's library yet</div>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
+                  {libraryPhotos.map(photo => {
+                    const alreadyAdded = reportImages.some(r => r.libraryId === photo.id);
+                    const isSelected = libraryPick.includes(photo.id);
+                    const atLimit = (reportImages.length + libraryPick.length >= 10) && !isSelected;
+                    return (
+                      <div
+                        key={photo.id}
+                        onClick={() => {
+                          if (alreadyAdded || atLimit) return;
+                          setLibraryPick(prev => prev.includes(photo.id) ? prev.filter(x => x !== photo.id) : [...prev, photo.id]);
+                        }}
+                        style={{ position: 'relative', borderRadius: 8, overflow: 'hidden', cursor: alreadyAdded || atLimit ? 'not-allowed' : 'pointer', border: `2px solid ${isSelected ? '#3b82f6' : '#e2e8f0'}`, opacity: atLimit ? 0.45 : 1, transition: 'border-color 0.1s' }}
+                      >
+                        <img src={photo.thumb_url ?? photo.feed_url ?? photo.url} alt={photo.caption || photo.file_name} style={{ width: '100%', aspectRatio: '4/3', objectFit: 'cover', display: 'block' }} />
+                        {isSelected && (
+                          <div style={{ position: 'absolute', top: 5, left: 5, width: 22, height: 22, borderRadius: '50%', background: '#3b82f6', color: '#fff', fontSize: '0.7rem', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 1px 4px rgba(0,0,0,0.3)' }}>
+                            {libraryPick.indexOf(photo.id) + 1}
+                          </div>
+                        )}
+                        {alreadyAdded && (
+                          <div style={{ position: 'absolute', top: 5, right: 5, background: '#10b981', color: '#fff', borderRadius: 4, padding: '1px 6px', fontSize: '0.6rem', fontWeight: 700 }}>Added</div>
+                        )}
+                        {photo.is_favorite && !alreadyAdded && (
+                          <div style={{ position: 'absolute', top: 5, right: 5, background: '#f59e0b', color: '#fff', borderRadius: '50%', width: 20, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem' }}>★</div>
+                        )}
+                        {photo.caption && (
+                          <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'linear-gradient(transparent, rgba(0,0,0,0.65))', padding: '1rem 6px 5px', fontSize: '0.6rem', color: '#fff', lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {photo.caption}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Live dashboard — status cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
@@ -1037,6 +1465,143 @@ const ProjectHealthReport: React.FC = () => {
               <Link to={`/projects/${projectId}/reports/${item.path}`} style={{ fontSize: '0.75rem', color: '#3b82f6', textDecoration: 'none' }}>View log →</Link>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* AI Analysis section */}
+      <section style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden', marginTop: '2rem' }}>
+        {/* Header */}
+        <div style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)', borderLeft: '4px solid #f97316', padding: '1rem 1.25rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: '1rem', fontWeight: 700, color: '#fff' }}>✦ Titan AI Health Analysis</span>
+            </div>
+            <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: 2 }}>Powered by Claude · Analyzes financials, labor, schedule, production & risks</div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {aiAnalysis && (
+              <button
+                onClick={handleGenerateAnalysis}
+                disabled={aiGenerating}
+                style={{ padding: '6px 14px', background: 'rgba(255,255,255,0.1)', color: '#cbd5e1', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 6, cursor: aiGenerating ? 'default' : 'pointer', fontSize: '0.8rem', fontWeight: 500 }}
+              >
+                {aiGenerating ? 'Analyzing…' : 'Regenerate'}
+              </button>
+            )}
+            {!aiAnalysis && (
+              <button
+                onClick={handleGenerateAnalysis}
+                disabled={aiGenerating}
+                style={{ padding: '8px 20px', background: '#f97316', color: '#fff', border: 'none', borderRadius: 6, cursor: aiGenerating ? 'default' : 'pointer', fontSize: '0.875rem', fontWeight: 600, opacity: aiGenerating ? 0.7 : 1 }}
+              >
+                {aiGenerating ? '✦ Analyzing…' : '✦ Generate Analysis'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div style={{ padding: '1rem 1.25rem' }}>
+          {/* Config row */}
+          <div style={{ display: 'flex', gap: '2rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>Scheduling Mode</div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {(['cost_type', 'phase'] as const).map(mode => (
+                  <button
+                    key={mode}
+                    onClick={() => handleSchedulingModeChange(mode)}
+                    style={{
+                      padding: '5px 12px', borderRadius: 6, fontSize: '0.8rem', fontWeight: 500, cursor: 'pointer',
+                      border: `1px solid ${schedulingMode === mode ? '#3b82f6' : '#e2e8f0'}`,
+                      background: schedulingMode === mode ? '#eff6ff' : '#f8fafc',
+                      color: schedulingMode === mode ? '#1d4ed8' : '#475569',
+                    }}
+                  >
+                    {mode === 'cost_type' ? 'Cost Type Schedule' : 'Phase Schedule'}
+                  </button>
+                ))}
+              </div>
+              <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: 4 }}>
+                {schedulingMode === 'cost_type'
+                  ? 'Uses cost type segments (labor trade dates, remaining hours/cost)'
+                  : 'Uses phase schedule items (qty-based progress and productivity index)'}
+              </div>
+            </div>
+
+            {reportImages.filter(r => r.isHero).length > 0 && (
+              <div>
+                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>Hero Photos for Claude</div>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  {reportImages.filter(r => r.isHero).map(img => (
+                    <img key={img.id} src={img.preview} alt={img.name} style={{ width: 48, height: 36, objectFit: 'cover', borderRadius: 5, border: '1px solid #f97316' }} />
+                  ))}
+                  <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Sending hero photos to Claude for visual context</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Error */}
+          {aiError && (
+            <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '0.75rem 1rem', marginBottom: '1rem', color: '#dc2626', fontSize: '0.85rem' }}>
+              {aiError}
+            </div>
+          )}
+
+          {/* Loading state — Titan is Working branding */}
+          {aiGenerating && !aiAnalysis && (
+            <div style={{ background: 'linear-gradient(135deg, #001a40 0%, #002356 50%, #003d7a 100%)', borderRadius: 8, padding: '3rem 2rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem' }}>
+                {/* Spinner rings */}
+                <div style={{ position: 'relative', width: 120, height: 120, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ position: 'absolute', width: '100%', height: '100%', borderRadius: '50%', border: '3px solid transparent', borderTopColor: '#60a5fa', borderRightColor: '#60a5fa', animation: 'thr-spin 2s linear infinite' }} />
+                  <div style={{ position: 'absolute', width: '80%', height: '80%', borderRadius: '50%', border: '3px solid transparent', borderBottomColor: '#34d399', borderLeftColor: '#34d399', animation: 'thr-spin 1.5s linear infinite reverse' }} />
+                  <div style={{ position: 'absolute', width: '60%', height: '60%', borderRadius: '50%', border: '3px solid transparent', borderTopColor: '#fbbf24', borderRightColor: '#fbbf24', animation: 'thr-spin 1s linear infinite' }} />
+                  <span style={{ fontSize: '2.5rem', fontWeight: 800, color: '#fff', animation: 'thr-pulse 2s ease-in-out infinite' }}>T</span>
+                </div>
+                {/* Title */}
+                <h3 style={{ margin: 0, color: '#fff', fontWeight: 700, fontSize: '1.5rem', letterSpacing: '0.02em' }}>Titan is Working...</h3>
+                {/* Cycling messages */}
+                <div style={{ height: '1.5rem', overflow: 'hidden', position: 'relative', width: 320 }}>
+                  {['Analyzing financial performance…', 'Reviewing labor costs and hours…', 'Evaluating schedule progress…', 'Identifying risks and opportunities…', 'Reviewing production metrics…', 'Generating health narrative…'].map((msg, i) => (
+                    <p key={i} style={{ color: 'rgba(255,255,255,0.8)', margin: 0, fontSize: '0.9375rem', position: 'absolute', width: '100%', textAlign: 'center', opacity: 0, animation: `thr-msgs 18s infinite`, animationDelay: `${i * 3}s` }}>{msg}</p>
+                  ))}
+                </div>
+                {/* Progress bar */}
+                <div style={{ width: 200, height: 4, background: 'rgba(255,255,255,0.2)', borderRadius: 2, overflow: 'hidden' }}>
+                  <div style={{ height: '100%', background: 'linear-gradient(90deg,#60a5fa,#34d399,#fbbf24,#60a5fa)', backgroundSize: '300% 100%', borderRadius: 2, animation: 'thr-shimmer 2s linear infinite, thr-grow 30s ease-out forwards' }} />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Analysis result */}
+          {aiAnalysis && (
+            <div style={{ background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)', border: '1px solid #bfdbfe', borderRadius: 8, padding: '1.25rem', borderLeft: '3px solid #3b82f6' }}>
+              {aiAnalysis.split('\n').map((line, i) => {
+                const trimmed = line.trim();
+                if (!trimmed) return <div key={i} style={{ height: 8 }} />;
+                const isHeader = /^[A-Z][A-Z &'/]+$/.test(trimmed) && trimmed.length > 4;
+                if (isHeader) {
+                  return (
+                    <div key={i} style={{ fontSize: '0.75rem', fontWeight: 700, color: '#f97316', textTransform: 'uppercase', letterSpacing: '0.08em', marginTop: '1rem', marginBottom: 4, paddingBottom: 4, borderBottom: '1px solid #fed7aa' }}>
+                      {trimmed}
+                    </div>
+                  );
+                }
+                return <p key={i} style={{ margin: '0 0 6px', fontSize: '0.875rem', color: '#1e293b', lineHeight: 1.6 }}>{trimmed}</p>;
+              })}
+            </div>
+          )}
+
+          {/* Empty state */}
+          {!aiAnalysis && !aiGenerating && !aiError && (
+            <div style={{ padding: '2rem', textAlign: 'center', color: '#94a3b8', border: '1px dashed #e2e8f0', borderRadius: 8 }}>
+              <div style={{ fontSize: '2rem', marginBottom: 8, opacity: 0.5 }}>✦</div>
+              <div style={{ fontSize: '0.875rem', fontWeight: 500, color: '#64748b' }}>No analysis generated yet</div>
+              <div style={{ fontSize: '0.8rem', marginTop: 4 }}>Configure your scheduling mode and click Generate Analysis</div>
+            </div>
+          )}
         </div>
       </section>
 

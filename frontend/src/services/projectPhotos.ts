@@ -15,6 +15,7 @@ export interface ProjectPhoto {
   caption: string;
   tags: string;
   display_order: number;
+  is_favorite: boolean;
   uploaded_by: number;
   uploaded_by_name: string;
   project_name: string;
@@ -63,4 +64,7 @@ export const projectPhotosApi = {
   ) => api.put<{ updated: number }>('/project-photos/bulk', { ids, ...data }),
 
   delete: (id: number) => api.delete(`/project-photos/${id}`),
+
+  toggleFavorite: (id: number) =>
+    api.patch<ProjectPhoto>(`/project-photos/${id}/favorite`),
 };

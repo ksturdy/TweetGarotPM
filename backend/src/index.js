@@ -343,6 +343,8 @@ app.use('/api/reports/rolling-12', rolling12ReportRoutes);
 app.use('/api/reports/budget-2027', budget2027ReportRoutes);
 app.use('/api/reports/historical-revenue', historicalRevenueReportRoutes);
 app.use('/api/reports/phase-report', phaseReportRoutes);
+const projectHealthAnalysisRoutes = require('./routes/projectHealthAnalysis');
+app.use('/api/reports/project-health', projectHealthAnalysisRoutes);
 app.use('/api/projects', projectCostModelRoutes);
 app.use('/api/cost-database', costDatabaseRoutes);
 app.use('/api/scope-job-mappings', scopeJobMappingRoutes);

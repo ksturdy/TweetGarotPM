@@ -83,6 +83,16 @@ const ProjectPhoto = {
     return withUrls(result.rows[0]);
   },
 
+  async toggleFavorite(id, tenantId) {
+    const result = await db.query(
+      `UPDATE project_photos SET is_favorite = NOT COALESCE(is_favorite, FALSE)
+       WHERE id=$1 AND tenant_id=$2 RETURNING *`,
+      [id, tenantId]
+    );
+    if (!result.rows[0]) return null;
+    return withUrls(result.rows[0]);
+  },
+
   async delete(id, tenantId) {
     const result = await db.query(
       `DELETE FROM project_photos WHERE id=$1 AND tenant_id=$2 RETURNING *`,
