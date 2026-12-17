@@ -95,7 +95,7 @@ const WeeklyProduction = {
                (SELECT COALESCE(SUM(qty_installed), 0)
                 FROM phase_schedule_weekly_entries
                 WHERE phase_schedule_item_id = $1 AND tenant_id = $2)
-               / quantity, 1.0
+               / quantity * 100, 100.0
              )
              ELSE 0
            END,
@@ -142,7 +142,7 @@ const WeeklyProduction = {
                    (SELECT COALESCE(SUM(qty_installed), 0)
                     FROM phase_schedule_weekly_entries
                     WHERE phase_schedule_item_id = $1 AND tenant_id = $2)
-                   / quantity, 1.0
+                   / quantity * 100, 100.0
                  )
                  ELSE 0
                END,

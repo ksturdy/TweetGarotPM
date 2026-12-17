@@ -4721,7 +4721,12 @@ const PhaseSchedule: React.FC = () => {
         return s + (pi > 0 ? Math.max(eQ / pi, jH) : jH > eH ? jH : eH);
       }, 0);
       const projCostField = items.reduce((s, i) => {
-        const pct = parseNum(i.percent_complete); const jC = parseNum(i.total_jtd_cost); const eC = parseNum(i.total_est_cost);
+        const uom = (i.quantity_uom || '').toUpperCase();
+        const eQ = parseNum(i.quantity); const jQ = parseNum(i.quantity_installed);
+        const pct = ['EA', 'LS', 'LF'].includes(uom) && eQ > 0
+          ? Math.round(jQ / eQ * 100)
+          : parseNum(i.percent_complete);
+        const jC = parseNum(i.total_jtd_cost); const eC = parseNum(i.total_est_cost);
         const p = pct > 0 ? Math.max(jC / (pct / 100), jC) : jC > eC ? jC : eC;
         return s + p;
       }, 0);
