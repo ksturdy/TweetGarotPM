@@ -4456,6 +4456,13 @@ const PhaseSchedule: React.FC = () => {
   const [selectedJobFilter, setSelectedJobFilter] = useState<Set<string>>(new Set());
   const [showUndatedOnly, setShowUndatedOnly] = useState(false);
   const toggleUndatedFilter = useCallback(() => setShowUndatedOnly(v => !v), []);
+  const [showUnratedOnly, setShowUnratedOnly] = useState(false);
+  const toggleUnratedFilter = useCallback(() => {
+    setShowUnratedOnly(v => {
+      if (!v) setGridMode('billable');
+      return !v;
+    });
+  }, []);
 
   const toggleCostTypeFilter = useCallback((ct: number) => {
     setCostTypeFilter(prev => {
@@ -4697,6 +4704,13 @@ const PhaseSchedule: React.FC = () => {
     if (showUndatedOnly) {
       result = result.filter(i => !i.start_date || !i.end_date);
     }
+    if (showUnratedOnly) {
+      result = result.filter(i =>
+        (i.cost_types?.[0] || 0) === 1 &&
+        !i.billable_rate_id &&
+        Math.max(0, parseNum(i.total_projected_cost) - parseNum(i.total_jtd_cost)) > 0
+      );
+    }
     if (sortDir !== 'none') {
       result = [...result].sort((a, b) => {
         const cmp = a.name.localeCompare(b.name);
@@ -4704,7 +4718,7 @@ const PhaseSchedule: React.FC = () => {
       });
     }
     return result;
-  }, [scheduleItems, filterText, sortDir, costTypeFilter, prefixFilter, jobFilteredPhaseCodeIds, showUndatedOnly]);
+  }, [scheduleItems, filterText, sortDir, costTypeFilter, prefixFilter, jobFilteredPhaseCodeIds, showUndatedOnly, showUnratedOnly]);
 
   const costTypeGroups = useMemo((): CostTypeGroup[] => {
     const groupMap = new Map<number, PhaseScheduleItem[]>();
@@ -5312,14 +5326,14 @@ const PhaseSchedule: React.FC = () => {
                   </div>
                 ))}
                 {chartData.unratedCount > 0 && (
-                  <div style={{ marginTop: '0.5rem', padding: '0.4rem 0.5rem', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 4 }}>
-                    <div style={{ fontSize: '0.62rem', fontWeight: 700, color: '#dc2626', marginBottom: '0.15rem' }}>
-                      {chartData.unratedCount} Unrated Item{chartData.unratedCount !== 1 ? 's' : ''}
+                  <button onClick={toggleUnratedFilter} style={{ marginTop: '0.5rem', padding: '0.4rem 0.5rem', background: showUnratedOnly ? '#dc2626' : '#fef2f2', border: `1px solid ${showUnratedOnly ? '#dc2626' : '#fecaca'}`, borderRadius: 4, cursor: 'pointer', textAlign: 'left', width: '100%' }}>
+                    <div style={{ fontSize: '0.62rem', fontWeight: 700, color: showUnratedOnly ? '#fff' : '#dc2626', marginBottom: '0.15rem' }}>
+                      {chartData.unratedCount} Unrated Item{chartData.unratedCount !== 1 ? 's' : ''}{showUnratedOnly ? ' ✕' : ''}
                     </div>
-                    <div style={{ fontSize: '0.6rem', color: '#7f1d1d' }}>
+                    <div style={{ fontSize: '0.6rem', color: showUnratedOnly ? '#fecaca' : '#7f1d1d' }}>
                       {(() => { const v = chartData.unratedCost; if (v >= 1e6) return `$${(v/1e6).toFixed(1)}M`; if (v >= 1e3) return `$${Math.round(v/1000)}K`; return `$${Math.round(v)}`; })()} labor cost with no billing rate
                     </div>
-                  </div>
+                  </button>
                 )}
               </div>
               {/* Right column — GMP section, only when projected_revenue is set */}
