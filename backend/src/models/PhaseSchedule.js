@@ -89,6 +89,7 @@ const PhaseSchedule = {
          (SELECT COUNT(*)::integer FROM phase_schedule_weekly_entries pswe
           WHERE pswe.phase_schedule_item_id = psi.id) as weekly_entry_count,
          psi.billable_rate_id,
+         COALESCE(psi.is_active, true) as is_active,
          psi.sort_order, psi.created_by, psi.created_at, psi.updated_at,
          u.first_name || ' ' || u.last_name as created_by_name,
          (SELECT string_agg(DISTINCT rtrim(trim(pc.phase), '- '), ', ' ORDER BY rtrim(trim(pc.phase), '- '))
@@ -199,7 +200,8 @@ const PhaseSchedule = {
       cost_types: 'cost_types',
       row_number: 'row_number',
       predecessor_id: 'predecessor_id',
-      billable_rate_id: 'billable_rate_id'
+      billable_rate_id: 'billable_rate_id',
+      is_active: 'is_active'
     };
 
     for (const [key, column] of Object.entries(allowedFields)) {

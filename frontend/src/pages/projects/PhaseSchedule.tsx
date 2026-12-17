@@ -1737,6 +1737,42 @@ const EditItemPanel: React.FC<{
         )}
       </div>
 
+      {/* Hide / Restore toggle */}
+      {(() => {
+        const isQtyDriven = new Set(['EA', 'LS', 'LF']).has((item.quantity_uom || '').toUpperCase());
+        const estQ = parseNum(item.quantity); const jtdQ = parseNum(item.quantity_installed);
+        const pct = isQtyDriven && estQ > 0 ? Math.round(jtdQ / estQ * 100) : parseNum(item.percent_complete);
+        const jtdC = parseNum(item.total_jtd_cost); const estC = parseNum(item.total_est_cost);
+        const proj = pct > 0 ? Math.max(jtdC / (pct / 100), jtdC) : jtdC > estC ? jtdC : estC;
+        const remCostPanel = Math.max(0, proj - jtdC);
+        const isHidden = item.is_active === false;
+        const canHide = remCostPanel < 1;
+        return (
+          <div style={{ padding: '0.75rem 1.25rem', borderTop: '1px solid #f1f5f9', backgroundColor: '#f8fafc' }}>
+            {isHidden ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <span style={{ fontSize: '0.75rem', color: '#6b7280' }}>This item is hidden from all views.</span>
+                <button onClick={() => onSave(item.id, { is_active: true } as any)}
+                  style={{ padding: '0.3rem 0.75rem', border: '1px solid #3b82f6', borderRadius: '4px', backgroundColor: '#eff6ff', color: '#3b82f6', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 500 }}>
+                  Restore (Show)
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <button onClick={() => { if (canHide) onSave(item.id, { is_active: false } as any); }}
+                  disabled={!canHide}
+                  title={canHide ? undefined : 'Cannot hide — this item has remaining projected cost. Close it out in Vista or verify % complete first.'}
+                  style={{ padding: '0.3rem 0.75rem', border: '1px solid #9ca3af', borderRadius: '4px', backgroundColor: canHide ? '#f9fafb' : '#f3f4f6', color: canHide ? '#374151' : '#d1d5db', cursor: canHide ? 'pointer' : 'not-allowed', fontSize: '0.78rem', fontWeight: 500 }}>
+                  Hide from Views
+                </button>
+                {!canHide && (
+                  <span style={{ fontSize: '0.68rem', color: '#9ca3af' }}>Has remaining cost — cannot hide</span>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
       <div style={{ padding: '1rem 1.25rem', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between' }}>
         <button onClick={async () => { const ok = await confirm({ message: 'Delete this schedule item?', danger: true }); if (ok) onDelete(item.id); }}
           style={{ padding: '0.5rem 1rem', border: '1px solid #fca5a5', borderRadius: '6px', backgroundColor: '#fef2f2', color: '#dc2626', cursor: 'pointer', fontSize: '0.85rem' }}>
@@ -4213,7 +4249,12 @@ const BulkEditBar: React.FC<{
   onToggleUndatedFilter: () => void;
   showPastDueOnly: boolean;
   onTogglePastDueFilter: () => void;
-}> = ({ items, selectedItems, laborRates, bulkEditValues, onBulkEditChange, onApply, onClear, bulkUpdating, showUndatedOnly, onToggleUndatedFilter, showPastDueOnly, onTogglePastDueFilter }) => {
+  hiddenCount: number;
+  showHiddenItems: boolean;
+  onToggleShowHidden: () => void;
+  onMarkInactive: (ids: number[]) => void;
+  onMarkActive: (ids: number[]) => void;
+}> = ({ items, selectedItems, laborRates, bulkEditValues, onBulkEditChange, onApply, onClear, bulkUpdating, showUndatedOnly, onToggleUndatedFilter, showPastDueOnly, onTogglePastDueFilter, hiddenCount, showHiddenItems, onToggleShowHidden, onMarkInactive, onMarkActive }) => {
   const selectedCount = selectedItems.size;
   const undatedCount = items.filter(i => !i.start_date || !i.end_date).length;
   const pastDueCount = items.filter(i => {
@@ -4260,6 +4301,11 @@ const BulkEditBar: React.FC<{
           {pastDueCount > 0 && (
             <button onClick={onTogglePastDueFilter} style={{ background: showPastDueOnly ? '#dc2626' : 'none', border: showPastDueOnly ? 'none' : '1px solid #dc2626', borderRadius: '4px', padding: '0.15rem 0.5rem', cursor: 'pointer', fontSize: '0.82rem', color: showPastDueOnly ? '#fff' : '#dc2626', fontWeight: 500 }}>
               {pastDueCount} item{pastDueCount !== 1 ? 's' : ''} past due{showPastDueOnly ? ' ✕' : ''}
+            </button>
+          )}
+          {hiddenCount > 0 && (
+            <button onClick={onToggleShowHidden} style={{ background: showHiddenItems ? '#6b7280' : 'none', border: showHiddenItems ? 'none' : '1px solid #6b7280', borderRadius: '4px', padding: '0.15rem 0.5rem', cursor: 'pointer', fontSize: '0.82rem', color: showHiddenItems ? '#fff' : '#6b7280', fontWeight: 500 }}>
+              {hiddenCount} item{hiddenCount !== 1 ? 's' : ''} hidden{showHiddenItems ? ' ✕' : ''}
             </button>
           )}
           <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>— Select items using checkboxes to bulk edit</span>
@@ -4330,6 +4376,39 @@ const BulkEditBar: React.FC<{
           }}>
           {bulkUpdating ? 'Applying...' : `Apply to ${selectedCount} Item${selectedCount !== 1 ? 's' : ''}`}
         </button>
+        {/* Mark Inactive / Restore — only show when selected items qualify */}
+        {(() => {
+          const selItems = items.filter(i => selectedItems.has(i.id));
+          const activeSelected = selItems.filter(i => i.is_active !== false);
+          const inactiveSelected = selItems.filter(i => i.is_active === false);
+          const eligibleToHide = activeSelected.filter(i => {
+            const isQtyDriven = new Set(['EA', 'LS', 'LF']).has((i.quantity_uom || '').toUpperCase());
+            const estQ = parseNum(i.quantity); const jtdQ = parseNum(i.quantity_installed);
+            const pct = isQtyDriven && estQ > 0 ? Math.round(jtdQ / estQ * 100) : parseNum(i.percent_complete);
+            const jtdC = parseNum(i.total_jtd_cost); const estC = parseNum(i.total_est_cost);
+            const proj = pct > 0 ? Math.max(jtdC / (pct / 100), jtdC) : jtdC > estC ? jtdC : estC;
+            return Math.max(0, proj - jtdC) < 1;
+          });
+          const ineligibleCount = activeSelected.length - eligibleToHide.length;
+          return (
+            <>
+              {eligibleToHide.length > 0 && (
+                <button onClick={() => onMarkInactive(eligibleToHide.map(i => i.id))}
+                  title={ineligibleCount > 0 ? `${ineligibleCount} selected item${ineligibleCount !== 1 ? 's' : ''} skipped — has remaining cost` : undefined}
+                  style={{ padding: '0.4rem 0.9rem', border: '1px solid #6b7280', borderRadius: '6px', fontSize: '0.82rem', fontWeight: 500, cursor: 'pointer', backgroundColor: '#f9fafb', color: '#374151' }}>
+                  Hide {eligibleToHide.length} Item{eligibleToHide.length !== 1 ? 's' : ''}
+                  {ineligibleCount > 0 && <span style={{ color: '#94a3b8', fontWeight: 400 }}> ({ineligibleCount} skipped)</span>}
+                </button>
+              )}
+              {inactiveSelected.length > 0 && (
+                <button onClick={() => onMarkActive(inactiveSelected.map(i => i.id))}
+                  style={{ padding: '0.4rem 0.9rem', border: '1px solid #3b82f6', borderRadius: '6px', fontSize: '0.82rem', fontWeight: 500, cursor: 'pointer', backgroundColor: '#eff6ff', color: '#3b82f6' }}>
+                  Restore {inactiveSelected.length} Item{inactiveSelected.length !== 1 ? 's' : ''}
+                </button>
+              )}
+            </>
+          );
+        })()}
       </div>
     </div>
   );
@@ -4695,6 +4774,8 @@ const PhaseSchedule: React.FC = () => {
   }, []);
   const [showPastDueOnly, setShowPastDueOnly] = useState(false);
   const togglePastDueFilter = useCallback(() => setShowPastDueOnly(v => !v), []);
+  const [showHiddenItems, setShowHiddenItems] = useState(false);
+  const toggleShowHidden = useCallback(() => setShowHiddenItems(v => !v), []);
 
   const toggleCostTypeFilter = useCallback((ct: number) => {
     setCostTypeFilter(prev => {
@@ -4901,8 +4982,11 @@ const PhaseSchedule: React.FC = () => {
     return ids;
   }, [phaseCodes, selectedJobFilter]);
 
+  const hiddenCount = useMemo(() => scheduleItems.filter(i => i.is_active === false).length, [scheduleItems]);
+
   const filteredItems = useMemo(() => {
-    let result = scheduleItems;
+    // Always hide inactive items unless the user toggled "show hidden"
+    let result = showHiddenItems ? scheduleItems : scheduleItems.filter(i => i.is_active !== false);
     if (jobFilteredPhaseCodeIds) {
       result = result.filter(i => i.phase_code_ids?.some(id => jobFilteredPhaseCodeIds.has(id)));
     }
@@ -4965,7 +5049,7 @@ const PhaseSchedule: React.FC = () => {
       });
     }
     return result;
-  }, [scheduleItems, filterText, sortDir, costTypeFilter, prefixFilter, jobFilteredPhaseCodeIds, showUndatedOnly, showUnratedOnly, showPastDueOnly]);
+  }, [scheduleItems, filterText, sortDir, costTypeFilter, prefixFilter, jobFilteredPhaseCodeIds, showUndatedOnly, showUnratedOnly, showPastDueOnly, showHiddenItems]);
 
   const costTypeGroups = useMemo((): CostTypeGroup[] => {
     const groupMap = new Map<number, PhaseScheduleItem[]>();
@@ -5080,6 +5164,18 @@ const PhaseSchedule: React.FC = () => {
     setSelectedItems(new Set());
     setBulkEditValues({ start_date: '', end_date: '', duration: '', contour_type: '', billable_rate_id: '' });
   }, []);
+
+  const handleMarkInactive = useCallback(async (ids: number[]) => {
+    await Promise.all(ids.map(id => phaseScheduleApi.updateItem(id, { is_active: false } as any)));
+    queryClient.invalidateQueries({ queryKey: ['phaseScheduleItems', projectId] });
+    clearSelection();
+  }, [projectId, queryClient, clearSelection]);
+
+  const handleMarkActive = useCallback(async (ids: number[]) => {
+    await Promise.all(ids.map(id => phaseScheduleApi.updateItem(id, { is_active: true } as any)));
+    queryClient.invalidateQueries({ queryKey: ['phaseScheduleItems', projectId] });
+    clearSelection();
+  }, [projectId, queryClient, clearSelection]);
 
   // Chart data — buckets follow the grid's period zoom, headcount uses the
   // selected shift's hrs-per-worker-per-period. Same math as the grid so the
@@ -5908,7 +6004,9 @@ const PhaseSchedule: React.FC = () => {
           bulkEditValues={bulkEditValues} onBulkEditChange={setBulkEditValues}
           onApply={handleBulkEditApply} onClear={clearSelection} bulkUpdating={bulkUpdating}
           showUndatedOnly={showUndatedOnly} onToggleUndatedFilter={toggleUndatedFilter}
-          showPastDueOnly={showPastDueOnly} onTogglePastDueFilter={togglePastDueFilter} />
+          showPastDueOnly={showPastDueOnly} onTogglePastDueFilter={togglePastDueFilter}
+          hiddenCount={hiddenCount} showHiddenItems={showHiddenItems} onToggleShowHidden={toggleShowHidden}
+          onMarkInactive={handleMarkInactive} onMarkActive={handleMarkActive} />
       )}
       {bulkUpdating && (
         <div style={{ textAlign: 'center', padding: '1rem', color: '#3b82f6', fontSize: '0.9rem' }}>

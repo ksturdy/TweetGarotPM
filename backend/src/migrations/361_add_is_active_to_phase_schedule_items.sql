@@ -1,0 +1,1 @@
+ALTER TABLE phase_schedule_items ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;

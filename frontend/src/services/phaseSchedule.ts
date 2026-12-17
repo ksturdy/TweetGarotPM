@@ -62,6 +62,7 @@ export interface PhaseScheduleItem {
   use_manual_qty_values: boolean;
   manual_monthly_qty: Record<string, number> | null;
   billable_rate_id: number | null;
+  is_active: boolean;
   sort_order: number;
   created_by: number;
   created_by_name: string;
