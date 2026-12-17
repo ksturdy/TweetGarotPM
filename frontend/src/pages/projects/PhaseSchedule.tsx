@@ -5444,7 +5444,18 @@ const PhaseSchedule: React.FC = () => {
     // Total headcount is the sum across all segments
     const headcount = periods.map((_, i) => laborSegKeys.reduce((sum, k) => sum + headcountBySegment[k][i], 0));
 
-    return { labels, headcount, headcountBySegment, cumulativeCost, jtdLine, estPiLine, actualPiLine, revenueData, periodBillable, cumulativeBillable, cumulativeRemCost, cumulativeBillableTotal, cumulativeCostTotal, marginData, totalBillable, totalCostRemaining, gmPct, totalProjectBillable, totalProjectCost, forecastGmPct, unratedCount, unratedCost, marginByCt };
+    // Raw remaining cost = what the grid's Rem Cost column totals (no date filtering).
+    // totalCostRemaining excludes past-due items (their periods are all in the past).
+    // The difference is the cost on items that are past their end date.
+    const rawTotalRemCost = scheduleItems.reduce((sum, item) => {
+      const vPC = parseNum(item.total_projected_cost);
+      const jtdC = parseNum(item.total_jtd_cost);
+      const proj = vPC > 0 ? Math.max(vPC, jtdC) : jtdC;
+      return sum + Math.max(0, proj - jtdC);
+    }, 0);
+    const pastDueExcludedCost = Math.max(0, rawTotalRemCost - totalCostRemaining);
+
+    return { labels, headcount, headcountBySegment, cumulativeCost, jtdLine, estPiLine, actualPiLine, revenueData, periodBillable, cumulativeBillable, cumulativeRemCost, cumulativeBillableTotal, cumulativeCostTotal, marginData, totalBillable, totalCostRemaining, gmPct, totalProjectBillable, totalProjectCost, forecastGmPct, unratedCount, unratedCost, marginByCt, pastDueExcludedCost };
   }, [scheduleItems, periods, period, shiftSettings, activeSegmentKeys, totalJtdCost, project?.projected_revenue, project?.projected_cost, laborRates, project, phaseCodes]);
 
   const handleAdd = (ids: number[], groupBy: string) => {
@@ -5679,17 +5690,24 @@ const PhaseSchedule: React.FC = () => {
                 {(() => {
                   const fmtBig = (v: number) => Math.abs(v) >= 1e6 ? `$${(v/1e6).toFixed(1)}M` : Math.abs(v) >= 1e3 ? `$${Math.round(v/1000)}K` : `$${Math.round(v)}`;
                   const margin = chartData.totalBillable - chartData.totalCostRemaining;
+                  const excl = chartData.pastDueExcludedCost;
                   return [
-                    { label: 'Forecast GM%', value: chartData.forecastGmPct != null ? `${chartData.forecastGmPct.toFixed(1)}%` : '—', color: chartData.forecastGmPct != null ? (chartData.forecastGmPct >= 0 ? '#10b981' : '#ef4444') : '#64748b', big: true },
-                    { label: 'Proj. Billable', value: fmtBig(chartData.totalProjectBillable), color: '#db2777', big: false },
-                    { label: 'Rem. Billable', value: fmtBig(chartData.totalBillable), color: '#9d174d', big: false },
-                    { label: 'Rem. Cost', value: fmtBig(chartData.totalCostRemaining), color: '#64748b', big: false },
-                    { label: 'Rem. Margin', value: fmtBig(margin), color: margin >= 0 ? '#10b981' : '#ef4444', big: false },
+                    { label: 'Forecast GM%', value: chartData.forecastGmPct != null ? `${chartData.forecastGmPct.toFixed(1)}%` : '—', color: chartData.forecastGmPct != null ? (chartData.forecastGmPct >= 0 ? '#10b981' : '#ef4444') : '#64748b', big: true, warning: null },
+                    { label: 'Proj. Billable', value: fmtBig(chartData.totalProjectBillable), color: '#db2777', big: false, warning: null },
+                    { label: 'Rem. Billable', value: fmtBig(chartData.totalBillable), color: '#9d174d', big: false, warning: null },
+                    { label: 'Rem. Cost', value: fmtBig(chartData.totalCostRemaining), color: '#64748b', big: false,
+                      warning: excl > 0 ? `+${fmtBig(excl)} on past-due items excluded from forecast` : null },
+                    { label: 'Rem. Margin', value: fmtBig(margin), color: margin >= 0 ? '#10b981' : '#ef4444', big: false, warning: null },
                   ];
                 })().map(s => (
                   <div key={s.label} style={{ marginBottom: '0.6rem' }}>
                     <div style={{ fontSize: '0.58rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.1rem' }}>{s.label}</div>
                     <div style={{ fontSize: s.big ? '1.6rem' : '0.9rem', fontWeight: 700, color: s.color, lineHeight: 1 }}>{s.value}</div>
+                    {s.warning && (
+                      <div title={s.warning} style={{ marginTop: '0.2rem', display: 'inline-flex', alignItems: 'center', gap: 3, background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: 3, padding: '1px 5px', cursor: 'default' }}>
+                        <span style={{ fontSize: '0.6rem', color: '#92400e', fontWeight: 600 }}>⚠ {s.warning}</span>
+                      </div>
+                    )}
                   </div>
                 ))}
                 {chartData.unratedCount > 0 && (
