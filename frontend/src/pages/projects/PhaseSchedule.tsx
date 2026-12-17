@@ -3595,7 +3595,7 @@ const GridRow: React.FC<{
       {/* Phase name - click to open edit panel */}
       <td style={{ ...tdBase, position: 'sticky', left: colWidths.sel + colWidths.rowNum + colWidths.gcLink, backgroundColor: isSelected ? '#eff6ff' : rowBg ?? '#fff', zIndex: 1, borderRight: 'none', boxShadow: 'inset -1px 0 0 0 #cbd5e1', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: colWidths.phase, maxWidth: colWidths.phase, cursor: 'pointer', fontSize: '0.7rem', color: '#1e293b',
         borderLeft: rowBorderColor ? `3px solid ${rowBorderColor}` : undefined }}
-        onClick={() => onEdit(item)} title={item.name}>
+        onClick={() => onEdit(item)}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
           {item.cost_types?.map(ct => (
             <span key={ct} style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', backgroundColor: COST_TYPE_COLORS[ct], flexShrink: 0 }} title={COST_TYPE_NAMES[ct]} />
