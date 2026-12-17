@@ -3349,6 +3349,8 @@ const GridRow: React.FC<{
   // Remaining: projected cost (field) − JTD. projCostField always has a value —
   // it falls back to the estimate when Vista has no projection yet.
   const remCost = Math.max(0, projCostField - jtdCost);
+  const endDateObj = item.end_date ? ymdToDate(item.end_date) : null;
+  const isPastDueWithRemainder = !!(endDateObj && endDateObj < startOfDay(new Date()) && remCost > 0);
   const jtdLaborRate = jtdHrs > 0 ? jtdCost / jtdHrs : 0;
   const estLaborRate = estHrs > 0 ? estCost / estHrs : 0;
   const effLaborRate = jtdLaborRate > 0 ? jtdLaborRate : estLaborRate;
@@ -3529,6 +3531,11 @@ const GridRow: React.FC<{
     : itemGmPct !== null && itemGmPct < 10 ? '#fffbeb'
     : '#f0fdf4'
     : undefined;
+  // Past-due overrides billable tint — highest priority row alert
+  const rowBg = !isSelected && isPastDueWithRemainder ? '#fef2f2' : billableRowBg;
+  const rowBorderColor = isPastDueWithRemainder ? '#dc2626'
+    : billableRowBg ? (isUnrated || (itemGmPct !== null && itemGmPct < 0) ? '#dc2626' : itemGmPct !== null && itemGmPct < 10 ? '#d97706' : '#10b981')
+    : undefined;
 
   const bg = (tint: string) => isSelected ? '#eff6ff' : tint;
   // Editable cell = white, Read-only cell = group tint
@@ -3549,13 +3556,19 @@ const GridRow: React.FC<{
         <PhaseGCLinkChips item={item} projectId={projectId} variant="badge" compact />
       </td>
       {/* Phase name - click to open edit panel */}
-      <td style={{ ...tdBase, position: 'sticky', left: colWidths.sel + colWidths.rowNum + colWidths.gcLink, backgroundColor: isSelected ? '#eff6ff' : billableRowBg ?? '#fff', zIndex: 1, borderRight: 'none', boxShadow: 'inset -1px 0 0 0 #cbd5e1', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: colWidths.phase, maxWidth: colWidths.phase, cursor: 'pointer', fontSize: '0.7rem', color: '#1e293b',
-        borderLeft: billableRowBg ? `3px solid ${isUnrated || (itemGmPct !== null && itemGmPct < 0) ? '#dc2626' : itemGmPct !== null && itemGmPct < 10 ? '#d97706' : '#10b981'}` : undefined }}
+      <td style={{ ...tdBase, position: 'sticky', left: colWidths.sel + colWidths.rowNum + colWidths.gcLink, backgroundColor: isSelected ? '#eff6ff' : rowBg ?? '#fff', zIndex: 1, borderRight: 'none', boxShadow: 'inset -1px 0 0 0 #cbd5e1', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: colWidths.phase, maxWidth: colWidths.phase, cursor: 'pointer', fontSize: '0.7rem', color: '#1e293b',
+        borderLeft: rowBorderColor ? `3px solid ${rowBorderColor}` : undefined }}
         onClick={() => onEdit(item)} title={item.name}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
           {item.cost_types?.map(ct => (
             <span key={ct} style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', backgroundColor: COST_TYPE_COLORS[ct], flexShrink: 0 }} title={COST_TYPE_NAMES[ct]} />
           ))}
+          {isPastDueWithRemainder && (
+            <span title={`End date (${item.end_date}) has passed but $${remCost >= 1e6 ? (remCost/1e6).toFixed(1)+'M' : remCost >= 1e3 ? Math.round(remCost/1000)+'K' : Math.round(remCost)} remaining cost is unscheduled — extend the end date or close out in Vista`}
+              style={{ display: 'inline-block', padding: '0 4px', backgroundColor: '#dc2626', color: '#fff', borderRadius: '3px', fontSize: '0.6rem', fontWeight: 700, flexShrink: 0, lineHeight: '1.4', cursor: 'help' }}>
+              PAST DUE
+            </span>
+          )}
           {item.has_provisional && (
             <span title="Provisional phase code — not yet from Vista" style={{ display: 'inline-block', padding: '0 4px', backgroundColor: '#fef9c3', color: '#854d0e', borderRadius: '3px', fontSize: '0.6rem', fontWeight: 700, flexShrink: 0, lineHeight: '1.2' }}>PROV</span>
           )}
