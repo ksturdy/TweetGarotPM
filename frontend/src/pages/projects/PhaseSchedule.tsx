@@ -3995,7 +3995,9 @@ const BulkEditBar: React.FC<{
   onApply: () => void;
   onClear: () => void;
   bulkUpdating: boolean;
-}> = ({ items, selectedItems, laborRates, bulkEditValues, onBulkEditChange, onApply, onClear, bulkUpdating }) => {
+  showUndatedOnly: boolean;
+  onToggleUndatedFilter: () => void;
+}> = ({ items, selectedItems, laborRates, bulkEditValues, onBulkEditChange, onApply, onClear, bulkUpdating, showUndatedOnly, onToggleUndatedFilter }) => {
   const selectedCount = selectedItems.size;
   const undatedCount = items.filter(i => !i.start_date || !i.end_date).length;
   const selectedLaborCount = items.filter(i => selectedItems.has(i.id) && (i.cost_types?.[0] || 0) === 1).length;
@@ -4020,7 +4022,9 @@ const BulkEditBar: React.FC<{
       <div className="card" style={{ marginBottom: '0.75rem', padding: '0.5rem 1.5rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
           {undatedCount > 0 ? (
-            <span style={{ fontSize: '0.82rem', color: '#f59e0b', fontWeight: 500 }}>{undatedCount} item{undatedCount !== 1 ? 's' : ''} without dates</span>
+            <button onClick={onToggleUndatedFilter} style={{ background: showUndatedOnly ? '#f59e0b' : 'none', border: showUndatedOnly ? 'none' : '1px solid #f59e0b', borderRadius: '4px', padding: '0.15rem 0.5rem', cursor: 'pointer', fontSize: '0.82rem', color: showUndatedOnly ? '#fff' : '#f59e0b', fontWeight: 500 }}>
+              {undatedCount} item{undatedCount !== 1 ? 's' : ''} without dates{showUndatedOnly ? ' ✕' : ''}
+            </button>
           ) : (
             <span style={{ fontSize: '0.82rem', color: '#10b981', fontWeight: 500 }}>All items have dates assigned</span>
           )}
@@ -4446,6 +4450,8 @@ const PhaseSchedule: React.FC = () => {
   const [costTypeFilter, setCostTypeFilter] = useState<Set<number>>(new Set());
   const [prefixFilter, setPrefixFilter] = useState<Set<string>>(new Set());
   const [selectedJobFilter, setSelectedJobFilter] = useState<Set<string>>(new Set());
+  const [showUndatedOnly, setShowUndatedOnly] = useState(false);
+  const toggleUndatedFilter = useCallback(() => setShowUndatedOnly(v => !v), []);
 
   const toggleCostTypeFilter = useCallback((ct: number) => {
     setCostTypeFilter(prev => {
@@ -4684,6 +4690,9 @@ const PhaseSchedule: React.FC = () => {
         );
       }
     }
+    if (showUndatedOnly) {
+      result = result.filter(i => !i.start_date || !i.end_date);
+    }
     if (sortDir !== 'none') {
       result = [...result].sort((a, b) => {
         const cmp = a.name.localeCompare(b.name);
@@ -4691,7 +4700,7 @@ const PhaseSchedule: React.FC = () => {
       });
     }
     return result;
-  }, [scheduleItems, filterText, sortDir, costTypeFilter, prefixFilter, jobFilteredPhaseCodeIds]);
+  }, [scheduleItems, filterText, sortDir, costTypeFilter, prefixFilter, jobFilteredPhaseCodeIds, showUndatedOnly]);
 
   const costTypeGroups = useMemo((): CostTypeGroup[] => {
     const groupMap = new Map<number, PhaseScheduleItem[]>();
@@ -5632,7 +5641,8 @@ const PhaseSchedule: React.FC = () => {
       {scheduleItems.length > 0 && (
         <BulkEditBar items={scheduleItems} selectedItems={selectedItems} laborRates={laborRates}
           bulkEditValues={bulkEditValues} onBulkEditChange={setBulkEditValues}
-          onApply={handleBulkEditApply} onClear={clearSelection} bulkUpdating={bulkUpdating} />
+          onApply={handleBulkEditApply} onClear={clearSelection} bulkUpdating={bulkUpdating}
+          showUndatedOnly={showUndatedOnly} onToggleUndatedFilter={toggleUndatedFilter} />
       )}
       {bulkUpdating && (
         <div style={{ textAlign: 'center', padding: '1rem', color: '#3b82f6', fontSize: '0.9rem' }}>
