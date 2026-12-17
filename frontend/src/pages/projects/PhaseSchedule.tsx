@@ -4062,6 +4062,8 @@ const GridRow: React.FC<{
             <td style={{ ...tdMuted, width: colWidths.rate, borderRight: rateBorder, background: bg(COL_GROUP.bill.cell), color: '#cbd5e1' }}>—</td>
           );
         }
+        const isShop = isShopItem(item);
+        const burden = isShop && shopBurdenBillable > 0 ? shopBurdenBillable : 0;
         return (
           <td style={{ ...tdBase, width: colWidths.rate, borderRight: rateBorder, background: bg(COL_GROUP.bill.cell) }}>
             <select
@@ -4074,10 +4076,17 @@ const GridRow: React.FC<{
               title={item.billable_rate_id ? undefined : 'No rate assigned — line is unrated in $ Billable mode'}
             >
               <option value="">— unrated —</option>
-              {laborRates.map(r => (
-                <option key={r.id} value={r.id}>{r.label} (${Number(r.billable_rate).toFixed(0)}/hr)</option>
-              ))}
+              {laborRates.map(r => {
+                const base = Number(r.billable_rate).toFixed(0);
+                const effective = burden > 0 ? ` + $${burden.toFixed(0)} burden = $${(Number(r.billable_rate) + burden).toFixed(0)}/hr` : `/hr`;
+                return <option key={r.id} value={r.id}>{r.label} (${base}{effective})</option>;
+              })}
             </select>
+            {burden > 0 && item.billable_rate_id && (
+              <div style={{ fontSize: '0.58rem', color: '#92400e', background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: 3, padding: '1px 4px', marginTop: 2, whiteSpace: 'nowrap' }}>
+                +${burden.toFixed(0)}/hr shop burden
+              </div>
+            )}
           </td>
         );
       })()}
@@ -4649,55 +4658,70 @@ const BillingRatesModal: React.FC<{
           <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.72rem', color: '#64748b' }}>
             Define each billable labor rate once. Assign rates to individual labor phase lines in the schedule grid.
           </p>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-            <thead>
-              <tr style={{ background: '#f1f5f9' }}>
-                <th style={{ textAlign: 'left',  padding: '0.4rem 0.5rem', borderBottom: '1px solid #cbd5e1', fontSize: '0.75rem', color: '#64748b' }}>Label</th>
-                <th style={{ textAlign: 'right', padding: '0.4rem 0.5rem', borderBottom: '1px solid #cbd5e1', fontSize: '0.75rem', color: '#64748b', width: 140 }}>Billable $/hr</th>
-                <th style={{ padding: '0.4rem 0.5rem', borderBottom: '1px solid #cbd5e1', width: 40 }}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {rates.length === 0 && (
-                <tr><td colSpan={3} style={{ padding: '0.75rem 0.5rem', color: '#94a3b8', textAlign: 'center', fontSize: '0.8rem' }}>No rates yet. Click "Add Rate" below.</td></tr>
-              )}
-              {rates.map(r => (
-                <tr key={r.id}>
-                  <td style={{ padding: '0.3rem 0.4rem', borderBottom: '1px solid #f1f5f9' }}>
-                    <input defaultValue={r.label}
-                      onBlur={e => {
-                        const v = e.target.value.trim();
-                        if (v && v !== r.label) updateRate.mutate({ id: r.id, data: { label: v } });
-                      }}
-                      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                      style={inputStyle} />
-                  </td>
-                  <td style={{ padding: '0.3rem 0.4rem', borderBottom: '1px solid #f1f5f9' }}>
-                    <input type="number" step="0.01" min="0"
-                      defaultValue={r.billable_rate ?? 0}
-                      onBlur={e => {
-                        const v = parseFloat(e.target.value);
-                        if (!isNaN(v) && v >= 0 && v !== Number(r.billable_rate)) updateRate.mutate({ id: r.id, data: { billable_rate: v } });
-                      }}
-                      onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                      style={{ ...inputStyle, textAlign: 'right' }} />
-                  </td>
-                  <td style={{ padding: '0.3rem 0.4rem', borderBottom: '1px solid #f1f5f9', textAlign: 'center' }}>
-                    <button onClick={async () => {
-                        const ok = await confirm({
-                          title: 'Delete rate?',
-                          message: `Delete rate "${r.label}"? Any lines assigned to it will become unrated.`,
-                          danger: true,
-                        });
-                        if (ok) deleteRate.mutate(r.id);
-                      }}
-                      title="Delete rate"
-                      style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '1rem', padding: 0 }}>&times;</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {(() => {
+            const shopBurden = Number(project.shop_burden_billable_rate ?? 0);
+            return (
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                <thead>
+                  <tr style={{ background: '#f1f5f9' }}>
+                    <th style={{ textAlign: 'left',  padding: '0.4rem 0.5rem', borderBottom: '1px solid #cbd5e1', fontSize: '0.75rem', color: '#64748b' }}>Label</th>
+                    <th style={{ textAlign: 'right', padding: '0.4rem 0.5rem', borderBottom: '1px solid #cbd5e1', fontSize: '0.75rem', color: '#64748b', width: 120 }}>Billable $/hr</th>
+                    {shopBurden > 0 && <th style={{ textAlign: 'right', padding: '0.4rem 0.5rem', borderBottom: '1px solid #cbd5e1', fontSize: '0.75rem', color: '#92400e', background: '#fef3c7', width: 140 }}>Shop Effective $/hr</th>}
+                    <th style={{ padding: '0.4rem 0.5rem', borderBottom: '1px solid #cbd5e1', width: 40 }}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rates.length === 0 && (
+                    <tr><td colSpan={shopBurden > 0 ? 4 : 3} style={{ padding: '0.75rem 0.5rem', color: '#94a3b8', textAlign: 'center', fontSize: '0.8rem' }}>No rates yet. Click "Add Rate" below.</td></tr>
+                  )}
+                  {rates.map(r => {
+                    const base = Number(r.billable_rate) || 0;
+                    return (
+                      <tr key={r.id}>
+                        <td style={{ padding: '0.3rem 0.4rem', borderBottom: '1px solid #f1f5f9' }}>
+                          <input defaultValue={r.label}
+                            onBlur={e => {
+                              const v = e.target.value.trim();
+                              if (v && v !== r.label) updateRate.mutate({ id: r.id, data: { label: v } });
+                            }}
+                            onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                            style={inputStyle} />
+                        </td>
+                        <td style={{ padding: '0.3rem 0.4rem', borderBottom: '1px solid #f1f5f9' }}>
+                          <input type="number" step="0.01" min="0"
+                            defaultValue={r.billable_rate ?? 0}
+                            onBlur={e => {
+                              const v = parseFloat(e.target.value);
+                              if (!isNaN(v) && v >= 0 && v !== Number(r.billable_rate)) updateRate.mutate({ id: r.id, data: { billable_rate: v } });
+                            }}
+                            onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                            style={{ ...inputStyle, textAlign: 'right' }} />
+                        </td>
+                        {shopBurden > 0 && (
+                          <td style={{ padding: '0.3rem 0.5rem', borderBottom: '1px solid #f1f5f9', textAlign: 'right', background: '#fffbeb', fontSize: '0.8rem', fontWeight: 600, color: '#92400e' }}>
+                            ${(base + shopBurden).toFixed(0)}/hr
+                            <div style={{ fontSize: '0.62rem', fontWeight: 400, color: '#a16207' }}>${base.toFixed(0)} + ${shopBurden.toFixed(0)} burden</div>
+                          </td>
+                        )}
+                        <td style={{ padding: '0.3rem 0.4rem', borderBottom: '1px solid #f1f5f9', textAlign: 'center' }}>
+                          <button onClick={async () => {
+                              const ok = await confirm({
+                                title: 'Delete rate?',
+                                message: `Delete rate "${r.label}"? Any lines assigned to it will become unrated.`,
+                                danger: true,
+                              });
+                              if (ok) deleteRate.mutate(r.id);
+                            }}
+                            title="Delete rate"
+                            style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '1rem', padding: 0 }}>&times;</button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            );
+          })()}
           <div style={{ marginTop: '0.6rem' }}>
             <button onClick={() => createRate.mutate()} disabled={createRate.isPending}
               style={{ padding: '0.35rem 0.75rem', border: '1px solid #cbd5e1', borderRadius: '4px', background: 'white', cursor: 'pointer', fontSize: '0.78rem', color: '#1e293b' }}>
