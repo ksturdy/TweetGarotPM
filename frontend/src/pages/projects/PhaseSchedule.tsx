@@ -5892,22 +5892,6 @@ const PhaseSchedule: React.FC = () => {
             <button onClick={() => setGridMode('billable')} title="Customer billing forecast using labor rates + cost-type markup %" style={{ padding: '0.3rem 0.6rem', border: 'none', borderLeft: '1px solid #e2e8f0', backgroundColor: gridMode === 'billable' ? '#db2777' : 'white', color: gridMode === 'billable' ? 'white' : '#1e293b', cursor: 'pointer', fontSize: '0.75rem' }}>$ Billable</button>
           </div>
         )}
-        {(viewMode === 'grid') && (
-          <div title="Distribution zoom — bucket size for the distribution columns" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-            <span style={{ fontSize: '0.7rem', color: '#64748b' }}>Zoom</span>
-            <div style={{ display: 'flex', border: '1px solid #e2e8f0', borderRadius: '6px', overflow: 'hidden' }}>
-              {(['week', 'month', 'quarter'] as Period[]).map((p, i) => (
-                <button key={p} onClick={() => setPeriod(p)}
-                  title={p === 'week' ? 'Weekly buckets' : p === 'quarter' ? 'Quarterly buckets' : 'Monthly buckets'}
-                  style={{ padding: '0.3rem 0.55rem', border: 'none', borderLeft: i === 0 ? 'none' : '1px solid #e2e8f0',
-                    backgroundColor: period === p ? '#8b5cf6' : 'white',
-                    color: period === p ? 'white' : '#1e293b', cursor: 'pointer', fontSize: '0.72rem', textTransform: 'capitalize' }}>
-                  {p}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
         <div style={{ flex: 1, minWidth: 0 }} />
         <button className="btn btn-primary" style={{ padding: '0.3rem 0.75rem', fontSize: '0.75rem' }} onClick={() => setShowAddModal(true)}>Add Phase Codes</button>
         <button
@@ -6064,12 +6048,26 @@ const PhaseSchedule: React.FC = () => {
               sortDir={sortDir} onSortChange={() => setSortDir(d => d === 'none' ? 'asc' : d === 'asc' ? 'desc' : 'none')}
               ctFilter={costTypeFilter} onCtFilterToggle={toggleCostTypeFilter} onCtFilterClear={clearCostTypeFilter}
               availablePrefixes={availablePrefixes} prefixFilter={prefixFilter} onPrefixFilterToggle={togglePrefixFilter} onPrefixFilterClear={clearPrefixFilter} />
-          : <GridView items={filteredItems} allItems={scheduleItems} months={periods} mode={gridMode} shift={avgDayShiftFrom(shiftSettings, SEGMENT_DEFINITIONS.filter(d => d.isLabor && (activeSegmentKeys.length > 0 ? activeSegmentKeys.includes(d.key) : true)).map(d => d.key))} period={period} laborRates={laborRates} markupByCt={buildMarkupByCt(project)} shopBurdenBillable={Number(project?.shop_burden_billable_rate ?? 0)} projectId={Number(projectId)} onUpdate={handleInlineUpdate} onEdit={setEditingItem} costTypeGroups={costTypeGroups} collapsedGroups={collapsedGroups} onToggleGroup={toggleGroup}
-              selectedItems={selectedItems} onToggleItem={toggleItemSelection} onToggleGroupSelection={toggleGroupSelection} onToggleAll={toggleAllSelection}
-              filterText={filterText} onFilterChange={setFilterText}
-              sortDir={sortDir} onSortChange={() => setSortDir(d => d === 'none' ? 'asc' : d === 'asc' ? 'desc' : 'none')}
-              ctFilter={costTypeFilter} onCtFilterToggle={toggleCostTypeFilter} onCtFilterClear={clearCostTypeFilter}
-              availablePrefixes={availablePrefixes} prefixFilter={prefixFilter} onPrefixFilterToggle={togglePrefixFilter} onPrefixFilterClear={clearPrefixFilter} />
+          : <div style={{ display: 'flex', flexDirection: 'column' }}>
+              {/* Grid zoom toolbar — mirrors Gantt zoom toolbar */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', justifyContent: 'flex-end' }}>
+                <span style={{ fontSize: '0.65rem', color: '#94a3b8', marginRight: 4 }}>Zoom:</span>
+                {(['week', 'month', 'quarter'] as Period[]).map(z => (
+                  <button key={z} onClick={() => setPeriod(z)}
+                    style={{ padding: '2px 10px', fontSize: '0.7rem', fontWeight: 600, cursor: 'pointer', borderRadius: 4,
+                      background: period === z ? '#3b82f6' : '#fff', color: period === z ? '#fff' : '#64748b',
+                      border: `1px solid ${period === z ? '#3b82f6' : '#cbd5e1'}` }}>
+                    {z.charAt(0).toUpperCase() + z.slice(1)}
+                  </button>
+                ))}
+              </div>
+              <GridView items={filteredItems} allItems={scheduleItems} months={periods} mode={gridMode} shift={avgDayShiftFrom(shiftSettings, SEGMENT_DEFINITIONS.filter(d => d.isLabor && (activeSegmentKeys.length > 0 ? activeSegmentKeys.includes(d.key) : true)).map(d => d.key))} period={period} laborRates={laborRates} markupByCt={buildMarkupByCt(project)} shopBurdenBillable={Number(project?.shop_burden_billable_rate ?? 0)} projectId={Number(projectId)} onUpdate={handleInlineUpdate} onEdit={setEditingItem} costTypeGroups={costTypeGroups} collapsedGroups={collapsedGroups} onToggleGroup={toggleGroup}
+                selectedItems={selectedItems} onToggleItem={toggleItemSelection} onToggleGroupSelection={toggleGroupSelection} onToggleAll={toggleAllSelection}
+                filterText={filterText} onFilterChange={setFilterText}
+                sortDir={sortDir} onSortChange={() => setSortDir(d => d === 'none' ? 'asc' : d === 'asc' ? 'desc' : 'none')}
+                ctFilter={costTypeFilter} onCtFilterToggle={toggleCostTypeFilter} onCtFilterClear={clearCostTypeFilter}
+                availablePrefixes={availablePrefixes} prefixFilter={prefixFilter} onPrefixFilterToggle={togglePrefixFilter} onPrefixFilterClear={clearPrefixFilter} />
+            </div>
       )}
 
       {/* Add Phase Codes Modal */}
