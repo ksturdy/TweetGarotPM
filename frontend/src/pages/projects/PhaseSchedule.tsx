@@ -675,7 +675,11 @@ const computeMonthlyValues = (
 
   if (total <= 0) return values;
 
-  const startDate = startOfPeriod(ymdToDate(item.start_date)!, period);
+  // Remaining amounts are already net of JTD (Vista deducts past spend), so only
+  // distribute them into current-and-future periods — never into the past.
+  const rawStart = startOfPeriod(ymdToDate(item.start_date)!, period);
+  const todayPeriod = startOfPeriod(new Date(), period);
+  const startDate = rawStart >= todayPeriod ? rawStart : todayPeriod;
   const endDate = startOfPeriod(ymdToDate(item.end_date)!, period);
 
   const itemPeriods = periods.filter(p => p >= startDate && p <= endDate);

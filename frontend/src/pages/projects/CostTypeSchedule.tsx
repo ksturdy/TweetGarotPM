@@ -161,7 +161,10 @@ function distributeMonthly(
   allMonths: Date[]
 ): number[] {
   if (!remaining || !startDate || !endDate) return allMonths.map(() => 0);
-  const start = parseIsoLocal(startDate), end = parseIsoLocal(endDate);
+  // Remaining is already net of JTD — only distribute into current and future months.
+  const rawStart = parseIsoLocal(startDate), end = parseIsoLocal(endDate);
+  const todayMonth = new Date(); todayMonth.setDate(1); todayMonth.setHours(0, 0, 0, 0);
+  const start = rawStart >= todayMonth ? rawStart : todayMonth;
   const segIdx: number[] = [];
   allMonths.forEach((m, i) => {
     const mEnd = new Date(m.getFullYear(), m.getMonth() + 1, 1);
