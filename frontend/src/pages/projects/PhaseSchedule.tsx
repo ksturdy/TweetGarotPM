@@ -3289,6 +3289,43 @@ const CostTypeSummaryRow: React.FC<{
   );
 };
 
+// Titan-styled past-due tooltip — renders via portal, no native title attribute
+const PastDueTip: React.FC<{ remCost: number; endDate: string }> = ({ remCost, endDate }) => {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const fmtCost = remCost >= 1e6 ? `$${(remCost / 1e6).toFixed(1)}M` : remCost >= 1e3 ? `$${Math.round(remCost / 1000)}K` : `$${Math.round(remCost)}`;
+  const tip = anchor ? createPortal((() => {
+    const rect = anchor.getBoundingClientRect();
+    const tipWidth = 270;
+    const left = Math.min(rect.left, window.innerWidth - tipWidth - 8);
+    const below = rect.bottom + 8;
+    const arrowLeft = Math.max(8, rect.left - left + rect.width / 2 - 7);
+    return (
+      <div style={{ position: 'fixed', top: below, left, width: tipWidth, zIndex: 9999, borderRadius: 8, boxShadow: '0 8px 32px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)', border: '1.5px solid #e65c00', background: '#fff', pointerEvents: 'none' }}>
+        {/* up-arrow notch */}
+        <div style={{ position: 'absolute', top: -8, left: arrowLeft, width: 0, height: 0, borderLeft: '7px solid transparent', borderRight: '7px solid transparent', borderBottom: '8px solid #e65c00' }} />
+        <div style={{ background: 'linear-gradient(135deg, #1e2a4a 0%, #2d3f6e 100%)', padding: '8px 12px', borderRadius: '6px 6px 0 0', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#fff' }}>⚠ Past Due — Remaining Cost Unscheduled</span>
+        </div>
+        <div style={{ padding: '10px 12px', fontSize: '0.72rem', color: '#1e293b', lineHeight: 1.6 }}>
+          <div>End date <strong>{endDate}</strong> has passed but <strong style={{ color: '#dc2626' }}>{fmtCost}</strong> in remaining projected cost has no future schedule.</div>
+          <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid #f1f5f9', color: '#475569', borderLeft: '3px solid #e65c00', paddingLeft: 8 }}>
+            Extend the end date if work is ongoing, or close out the phase in Vista.
+          </div>
+        </div>
+      </div>
+    );
+  })(), document.body) : null;
+  return (
+    <>
+      <span onMouseEnter={e => setAnchor(e.currentTarget)} onMouseLeave={() => setAnchor(null)}
+        style={{ display: 'inline-block', padding: '0 4px', backgroundColor: '#dc2626', color: '#fff', borderRadius: '3px', fontSize: '0.6rem', fontWeight: 700, flexShrink: 0, lineHeight: '1.4', cursor: 'help' }}>
+        PAST DUE
+      </span>
+      {tip}
+    </>
+  );
+};
+
 // Grid row with inline editing
 const GridRow: React.FC<{
   item: PhaseScheduleItem;
@@ -3542,7 +3579,7 @@ const GridRow: React.FC<{
   const editBg = bg('#fff');
 
   return (
-    <tr style={{ backgroundColor: isSelected ? '#eff6ff' : billableRowBg }}>
+    <tr style={{ backgroundColor: isSelected ? '#eff6ff' : rowBg }}>
       {/* Selection checkbox */}
       <td style={{ ...tdBase, textAlign: 'center', width: colWidths.sel, position: 'sticky', left: 0, backgroundColor: isSelected ? '#eff6ff' : '#fff', zIndex: 1, borderRight: 'none', boxShadow: 'inset -1px 0 0 0 #cbd5e1' }}>
         <input type="checkbox" checked={isSelected} onChange={() => onToggleSelection(item.id)} style={{ cursor: 'pointer' }} />
@@ -3564,10 +3601,7 @@ const GridRow: React.FC<{
             <span key={ct} style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', backgroundColor: COST_TYPE_COLORS[ct], flexShrink: 0 }} title={COST_TYPE_NAMES[ct]} />
           ))}
           {isPastDueWithRemainder && (
-            <span title={`End date (${item.end_date}) has passed but $${remCost >= 1e6 ? (remCost/1e6).toFixed(1)+'M' : remCost >= 1e3 ? Math.round(remCost/1000)+'K' : Math.round(remCost)} remaining cost is unscheduled — extend the end date or close out in Vista`}
-              style={{ display: 'inline-block', padding: '0 4px', backgroundColor: '#dc2626', color: '#fff', borderRadius: '3px', fontSize: '0.6rem', fontWeight: 700, flexShrink: 0, lineHeight: '1.4', cursor: 'help' }}>
-              PAST DUE
-            </span>
+            <PastDueTip remCost={remCost} endDate={item.end_date!} />
           )}
           {item.has_provisional && (
             <span title="Provisional phase code — not yet from Vista" style={{ display: 'inline-block', padding: '0 4px', backgroundColor: '#fef9c3', color: '#854d0e', borderRadius: '3px', fontSize: '0.6rem', fontWeight: 700, flexShrink: 0, lineHeight: '1.2' }}>PROV</span>
@@ -4014,9 +4048,24 @@ const BulkEditBar: React.FC<{
   bulkUpdating: boolean;
   showUndatedOnly: boolean;
   onToggleUndatedFilter: () => void;
-}> = ({ items, selectedItems, laborRates, bulkEditValues, onBulkEditChange, onApply, onClear, bulkUpdating, showUndatedOnly, onToggleUndatedFilter }) => {
+  showPastDueOnly: boolean;
+  onTogglePastDueFilter: () => void;
+}> = ({ items, selectedItems, laborRates, bulkEditValues, onBulkEditChange, onApply, onClear, bulkUpdating, showUndatedOnly, onToggleUndatedFilter, showPastDueOnly, onTogglePastDueFilter }) => {
   const selectedCount = selectedItems.size;
   const undatedCount = items.filter(i => !i.start_date || !i.end_date).length;
+  const pastDueCount = items.filter(i => {
+    if (!i.end_date) return false;
+    const endD = ymdToDate(i.end_date);
+    if (!endD || endD >= startOfDay(new Date())) return false;
+    const estQtyB = parseNum(i.quantity);
+    const jtdQtyB = parseNum(i.quantity_installed);
+    const isQtyDriven = new Set(['EA', 'LS', 'LF']).has((i.quantity_uom || '').toUpperCase());
+    const pct = isQtyDriven && estQtyB > 0 ? Math.round(jtdQtyB / estQtyB * 100) : parseNum(i.percent_complete);
+    const jtdC = parseNum(i.total_jtd_cost);
+    const estC = parseNum(i.total_est_cost);
+    const proj = pct > 0 ? Math.max(jtdC / (pct / 100), jtdC) : jtdC > estC ? jtdC : estC;
+    return Math.max(0, proj - jtdC) > 0;
+  }).length;
   const selectedLaborCount = items.filter(i => selectedItems.has(i.id) && (i.cost_types?.[0] || 0) === 1).length;
 
   const handleDurationChange = (val: string) => {
@@ -4044,6 +4093,11 @@ const BulkEditBar: React.FC<{
             </button>
           ) : (
             <span style={{ fontSize: '0.82rem', color: '#10b981', fontWeight: 500 }}>All items have dates assigned</span>
+          )}
+          {pastDueCount > 0 && (
+            <button onClick={onTogglePastDueFilter} style={{ background: showPastDueOnly ? '#dc2626' : 'none', border: showPastDueOnly ? 'none' : '1px solid #dc2626', borderRadius: '4px', padding: '0.15rem 0.5rem', cursor: 'pointer', fontSize: '0.82rem', color: showPastDueOnly ? '#fff' : '#dc2626', fontWeight: 500 }}>
+              {pastDueCount} item{pastDueCount !== 1 ? 's' : ''} past due{showPastDueOnly ? ' ✕' : ''}
+            </button>
           )}
           <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>— Select items using checkboxes to bulk edit</span>
         </div>
@@ -4476,6 +4530,8 @@ const PhaseSchedule: React.FC = () => {
       return !v;
     });
   }, []);
+  const [showPastDueOnly, setShowPastDueOnly] = useState(false);
+  const togglePastDueFilter = useCallback(() => setShowPastDueOnly(v => !v), []);
 
   const toggleCostTypeFilter = useCallback((ct: number) => {
     setCostTypeFilter(prev => {
@@ -4724,6 +4780,21 @@ const PhaseSchedule: React.FC = () => {
         Math.max(0, parseNum(i.total_projected_cost) - parseNum(i.total_jtd_cost)) > 0
       );
     }
+    if (showPastDueOnly) {
+      result = result.filter(i => {
+        if (!i.end_date) return false;
+        const endD = ymdToDate(i.end_date);
+        if (!endD || endD >= startOfDay(new Date())) return false;
+        const isQtyDriven = new Set(['EA', 'LS', 'LF']).has((i.quantity_uom || '').toUpperCase());
+        const estQ = parseNum(i.quantity);
+        const jtdQ = parseNum(i.quantity_installed);
+        const pct = isQtyDriven && estQ > 0 ? Math.round(jtdQ / estQ * 100) : parseNum(i.percent_complete);
+        const jtdC = parseNum(i.total_jtd_cost);
+        const estC = parseNum(i.total_est_cost);
+        const proj = pct > 0 ? Math.max(jtdC / (pct / 100), jtdC) : jtdC > estC ? jtdC : estC;
+        return Math.max(0, proj - jtdC) > 0;
+      });
+    }
     if (sortDir !== 'none') {
       result = [...result].sort((a, b) => {
         const cmp = a.name.localeCompare(b.name);
@@ -4731,7 +4802,7 @@ const PhaseSchedule: React.FC = () => {
       });
     }
     return result;
-  }, [scheduleItems, filterText, sortDir, costTypeFilter, prefixFilter, jobFilteredPhaseCodeIds, showUndatedOnly, showUnratedOnly]);
+  }, [scheduleItems, filterText, sortDir, costTypeFilter, prefixFilter, jobFilteredPhaseCodeIds, showUndatedOnly, showUnratedOnly, showPastDueOnly]);
 
   const costTypeGroups = useMemo((): CostTypeGroup[] => {
     const groupMap = new Map<number, PhaseScheduleItem[]>();
@@ -5673,7 +5744,8 @@ const PhaseSchedule: React.FC = () => {
         <BulkEditBar items={scheduleItems} selectedItems={selectedItems} laborRates={laborRates}
           bulkEditValues={bulkEditValues} onBulkEditChange={setBulkEditValues}
           onApply={handleBulkEditApply} onClear={clearSelection} bulkUpdating={bulkUpdating}
-          showUndatedOnly={showUndatedOnly} onToggleUndatedFilter={toggleUndatedFilter} />
+          showUndatedOnly={showUndatedOnly} onToggleUndatedFilter={toggleUndatedFilter}
+          showPastDueOnly={showPastDueOnly} onTogglePastDueFilter={togglePastDueFilter} />
       )}
       {bulkUpdating && (
         <div style={{ textAlign: 'center', padding: '1rem', color: '#3b82f6', fontSize: '0.9rem' }}>
