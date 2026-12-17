@@ -3777,6 +3777,26 @@ const GridRow: React.FC<{
   const itemGmPct = mode === 'billable' && itemTotalBillable > 0
     ? (itemTotalBillable - itemTotalCost) / itemTotalBillable * 100
     : null;
+
+  // Est and JTD GM% sub-metrics (billable mode only)
+  const itemEstGmPct = (() => {
+    if (mode !== 'billable') return null;
+    const ct = item.cost_types?.[0] || 0;
+    const estHrs = parseNum(item.total_est_hours);
+    const estC = parseNum(item.total_est_cost);
+    if (estC <= 0) return null;
+    const estBillable = ct === 1 && _rateVal > 0
+      ? estHrs * (_rateVal + _burden)
+      : estC * (1 + (markupByCt[ct] || 0) / 100);
+    return estBillable > 0 ? (estBillable - estC) / estBillable * 100 : null;
+  })();
+
+  const itemJtdGmPct = (() => {
+    if (mode !== 'billable' || itemJtdBillable <= 0) return null;
+    const jtdC = parseNum(item.total_jtd_cost);
+    return (itemJtdBillable - jtdC) / itemJtdBillable * 100;
+  })();
+
   const isUnrated = mode === 'billable' && (item.cost_types?.[0] || 0) === 1 && itemTotalCost > 0 && !item.billable_rate_id;
   const billableRowBg = !isSelected && mode === 'billable' && itemTotalCost > 0
     ? isUnrated || (itemGmPct !== null && itemGmPct < 0) ? '#fef2f2'
@@ -4096,15 +4116,24 @@ const GridRow: React.FC<{
       {/* GM% cell — billable mode only */}
       {mode === 'billable' && (() => {
         const cellBg = bg(COL_GROUP.bill.cell);
+        const gmColor = (v: number | null) => v == null ? '#94a3b8' : v >= 10 ? '#059669' : v >= 0 ? '#d97706' : '#dc2626';
         if (isUnrated) {
           return <td style={{ ...tdMuted, width: colWidths.gm, borderRight: '2px solid #94a3b8', background: cellBg, textAlign: 'center', fontSize: '0.62rem', fontWeight: 600, color: '#dc2626' }}>Unrated</td>;
         }
         if (itemTotalCost <= 0) {
           return <td style={{ ...tdMuted, width: colWidths.gm, borderRight: '2px solid #94a3b8', background: cellBg, color: '#cbd5e1', textAlign: 'center' }}>—</td>;
         }
-        const color = itemGmPct === null ? '#94a3b8' : itemGmPct >= 10 ? '#059669' : itemGmPct >= 0 ? '#d97706' : '#dc2626';
-        return <td style={{ ...tdMuted, width: colWidths.gm, borderRight: '2px solid #94a3b8', background: cellBg, textAlign: 'center', fontWeight: 600, color }}>
-          {itemGmPct !== null ? `${itemGmPct.toFixed(1)}%` : '—'}
+        return <td style={{ ...tdMuted, width: colWidths.gm, borderRight: '2px solid #94a3b8', background: cellBg, textAlign: 'center', padding: '2px 4px' }}>
+          <div style={{ fontWeight: 700, fontSize: '0.72rem', color: gmColor(itemGmPct) }}>{itemGmPct != null ? `${itemGmPct.toFixed(1)}%` : '—'}</div>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 4, marginTop: 1 }}>
+            <span style={{ fontSize: '0.57rem', color: gmColor(itemEstGmPct) }} title="Est GM%: billable at current rates vs est cost">
+              E:{itemEstGmPct != null ? `${itemEstGmPct.toFixed(0)}%` : '—'}
+            </span>
+            <span style={{ fontSize: '0.57rem', color: '#cbd5e1' }}>|</span>
+            <span style={{ fontSize: '0.57rem', color: gmColor(itemJtdGmPct) }} title="JTD GM%: billable on JTD hours vs JTD cost">
+              J:{itemJtdGmPct != null ? `${itemJtdGmPct.toFixed(0)}%` : '—'}
+            </span>
+          </div>
         </td>;
       })()}
 
