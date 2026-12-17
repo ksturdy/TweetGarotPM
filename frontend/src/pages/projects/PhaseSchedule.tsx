@@ -36,8 +36,8 @@ const GANTT_COLUMN_DEFS: ColumnDef[] = [
   { key: 'rowNum', label: 'ID', hideable: false },
   { key: 'phase', label: 'Phase Code', hideable: false },
   { key: 'ct', label: 'CT', hideable: true },
-  { key: 'estHrs', label: 'Est Hrs', hideable: true },
-  { key: 'estCost', label: 'Est $', hideable: true },
+  { key: 'estHrs', label: 'Rem Hrs', hideable: true },
+  { key: 'estCost', label: 'Rem $', hideable: true },
   { key: 'start', label: 'Start', hideable: true },
   { key: 'end', label: 'End', hideable: true },
   { key: 'dur', label: 'Duration', hideable: true },
@@ -1779,8 +1779,45 @@ const GanttView: React.FC<{
   onPrefixFilterClear: () => void;
 }> = ({ items, allItems, months, projectId, onUpdate, onEdit, costTypeGroups, collapsedGroups, onToggleGroup, selectedItems, onToggleItem, onToggleGroupSelection, onToggleAll, filterText, onFilterChange, sortDir, onSortChange, ctFilter, onCtFilterToggle, onCtFilterClear, availablePrefixes, prefixFilter, onPrefixFilterToggle, onPrefixFilterClear }) => {
   const ganttRef = useRef<HTMLDivElement>(null);
-  const colWidth = 80;
+  type GanttZoom = 'week' | 'month' | 'quarter' | 'year';
+  const [ganttZoom, setGanttZoom] = useState<GanttZoom>('month');
+  const colWidth = ganttZoom === 'week' ? 80 : ganttZoom === 'month' ? 80 : ganttZoom === 'quarter' ? 120 : 150;
   const rowHeight = 28;
+
+  // Derived period array from months prop based on zoom level
+  const ganttPeriods = useMemo(() => {
+    if (!months.length) return months;
+    const first = months[0];
+    const last = months[months.length - 1];
+    if (ganttZoom === 'month') return months;
+    if (ganttZoom === 'quarter') {
+      const periods: Date[] = [];
+      let cur = new Date(first.getFullYear(), Math.floor(first.getMonth() / 3) * 3, 1);
+      const endQ = new Date(last.getFullYear(), Math.floor(last.getMonth() / 3) * 3 + 3, 1);
+      while (cur < endQ) { periods.push(new Date(cur)); cur = addMonths(cur, 3); }
+      return periods;
+    }
+    if (ganttZoom === 'year') {
+      const periods: Date[] = [];
+      let cur = new Date(first.getFullYear(), 0, 1);
+      while (cur.getFullYear() <= last.getFullYear()) { periods.push(new Date(cur)); cur = addMonths(cur, 12); }
+      return periods;
+    }
+    // week: Mondays covering the range
+    const periods: Date[] = [];
+    let cur = new Date(first);
+    cur.setDate(cur.getDate() - ((cur.getDay() + 6) % 7));
+    const endW = addMonths(last, 1);
+    while (cur <= endW) { periods.push(new Date(cur)); cur = addDays(cur, 7); }
+    return periods;
+  }, [months, ganttZoom]);
+
+  const periodLabel = (d: Date): string => {
+    if (ganttZoom === 'week') return format(d, 'M/d');
+    if (ganttZoom === 'month') return format(d, 'MMM yy');
+    if (ganttZoom === 'quarter') return `Q${Math.floor(d.getMonth() / 3) + 1} ${format(d, 'yy')}`;
+    return format(d, 'yyyy');
+  };
   const [leftPanelWidth, setLeftPanelWidth] = useState(() => {
     try { const saved = localStorage.getItem('phaseSchedule_ganttPanelW'); return saved ? parseInt(saved) : 670; }
     catch { return 670; }
@@ -1958,7 +1995,7 @@ const GanttView: React.FC<{
     if (!ctx) return;
     let maxW = 36;
     // Header text widths
-    const headers: Record<string, string> = { rowNum: 'ID', phase: 'Phase Code', ct: 'CT', estHrs: 'Est Hrs', estCost: 'Est $', start: 'Start', end: 'End', dur: 'Dur', pred: 'Pred', contour: 'Contour' };
+    const headers: Record<string, string> = { rowNum: 'ID', phase: 'Phase Code', ct: 'CT', estHrs: 'Rem Hrs', estCost: 'Rem $', start: 'Start', end: 'End', dur: 'Dur', pred: 'Pred', contour: 'Contour' };
     ctx.font = '600 11px system-ui, -apple-system, sans-serif';
     maxW = Math.max(maxW, ctx.measureText(headers[col] || '').width + 24);
     // Measure cell content from items
@@ -2019,30 +2056,65 @@ const GanttView: React.FC<{
     />
   );
 
-  const firstMonth = months.length > 0 ? months[0] : null;
-  const totalWidth = months.length * colWidth;
-  const todayOffset = firstMonth ? differenceInCalendarDays(today, firstMonth) / 30.44 * colWidth : 0;
+  const firstPeriod = ganttPeriods.length > 0 ? ganttPeriods[0] : null;
+  // Keep firstMonth alias so group-bar code below still compiles
+  const firstMonth = firstPeriod;
+  const totalWidth = ganttPeriods.length * colWidth;
 
-  // Day-level pixel position for a date within the monthly column grid
+  // Zoom-aware pixel position for a date
   const dateToX = (date: Date): number => {
-    if (!firstMonth) return 0;
-    const monthStart = startOfMonth(date);
-    const monthIndex = differenceInMonths(monthStart, firstMonth);
-    const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
-    const dayFraction = (date.getDate() - 1) / daysInMonth;
-    return monthIndex * colWidth + dayFraction * colWidth;
+    if (!ganttPeriods.length) return 0;
+    const fp = ganttPeriods[0];
+    if (ganttZoom === 'week') {
+      return (differenceInCalendarDays(date, fp) / 7) * colWidth;
+    }
+    if (ganttZoom === 'month') {
+      const mi = differenceInMonths(startOfMonth(date), fp);
+      const dim = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+      return mi * colWidth + ((date.getDate() - 1) / dim) * colWidth;
+    }
+    if (ganttZoom === 'quarter') {
+      const qStart = new Date(date.getFullYear(), Math.floor(date.getMonth() / 3) * 3, 1);
+      const qi = differenceInMonths(qStart, fp) / 3;
+      const daysInQ = differenceInCalendarDays(addMonths(qStart, 3), qStart);
+      return qi * colWidth + (differenceInCalendarDays(date, qStart) / daysInQ) * colWidth;
+    }
+    // year
+    const yi = date.getFullYear() - fp.getFullYear();
+    const yStart = new Date(date.getFullYear(), 0, 1);
+    const daysInY = new Date(date.getFullYear(), 11, 31).getDate() === 31 ? 365 : 366;
+    return yi * colWidth + (differenceInCalendarDays(date, yStart) / daysInY) * colWidth;
   };
 
-  // Inverse of dateToX — convert pixel X offset back to a calendar date
+  const todayOffset = firstPeriod ? dateToX(today) : 0;
+
+  // Inverse of dateToX — convert pixel X offset back to a calendar date (zoom-aware)
   const xToDate = (x: number): Date => {
-    if (!firstMonth) return new Date();
-    const monthIndex = Math.floor(x / colWidth);
-    const remainder = x - monthIndex * colWidth;
-    const targetMonth = addMonths(firstMonth, monthIndex);
-    const daysInMonth = new Date(targetMonth.getFullYear(), targetMonth.getMonth() + 1, 0).getDate();
-    const day = Math.round((remainder / colWidth) * daysInMonth) + 1;
-    const clampedDay = Math.max(1, Math.min(day, daysInMonth));
-    return new Date(targetMonth.getFullYear(), targetMonth.getMonth(), clampedDay);
+    if (!ganttPeriods.length) return new Date();
+    const fp = ganttPeriods[0];
+    if (ganttZoom === 'week') {
+      const totalDays = (x / colWidth) * 7;
+      return addDays(fp, Math.round(totalDays));
+    }
+    if (ganttZoom === 'month') {
+      const mi = Math.floor(x / colWidth);
+      const rem = x - mi * colWidth;
+      const tm = addMonths(fp, mi);
+      const dim = new Date(tm.getFullYear(), tm.getMonth() + 1, 0).getDate();
+      return new Date(tm.getFullYear(), tm.getMonth(), Math.max(1, Math.min(Math.round((rem / colWidth) * dim) + 1, dim)));
+    }
+    if (ganttZoom === 'quarter') {
+      const qi = Math.floor(x / colWidth);
+      const rem = x - qi * colWidth;
+      const qStart = addMonths(fp, qi * 3);
+      const daysInQ = differenceInCalendarDays(addMonths(qStart, 3), qStart);
+      return addDays(qStart, Math.round((rem / colWidth) * daysInQ));
+    }
+    const yi = Math.floor(x / colWidth);
+    const rem = x - yi * colWidth;
+    const yStart = new Date(fp.getFullYear() + yi, 0, 1);
+    const daysInY = new Date(fp.getFullYear() + yi, 11, 31).getDate() === 31 ? 365 : 366;
+    return addDays(yStart, Math.round((rem / colWidth) * daysInY));
   };
   const xToDateRef = useRef(xToDate);
   xToDateRef.current = xToDate;
@@ -2088,8 +2160,8 @@ const GanttView: React.FC<{
             <CTFilterDropdown selected={ctFilter} onToggle={onCtFilterToggle} onClear={onCtFilterClear} />
             {ganttResizeHandle('ct')}
           </div>}
-          {!gh('estHrs') && <div onContextMenu={e => ganttHeaderContextMenu(e, 'estHrs', 'Est Hrs')} style={{ width: ganttCols.estHrs, textAlign: 'center', padding: '0 0.25rem', flexShrink: 0, position: 'relative', borderRight: '1px solid #cbd5e1' }}>Est Hrs{ganttResizeHandle('estHrs')}</div>}
-          {!gh('estCost') && <div onContextMenu={e => ganttHeaderContextMenu(e, 'estCost', 'Est $')} style={{ width: ganttCols.estCost, textAlign: 'center', padding: '0 0.25rem', flexShrink: 0, position: 'relative', borderRight: '1px solid #cbd5e1' }}>Est ${ganttResizeHandle('estCost')}</div>}
+          {!gh('estHrs') && <div onContextMenu={e => ganttHeaderContextMenu(e, 'estHrs', 'Rem Hrs')} style={{ width: ganttCols.estHrs, textAlign: 'center', padding: '0 0.25rem', flexShrink: 0, position: 'relative', borderRight: '1px solid #cbd5e1' }}>Rem Hrs{ganttResizeHandle('estHrs')}</div>}
+          {!gh('estCost') && <div onContextMenu={e => ganttHeaderContextMenu(e, 'estCost', 'Rem $')} style={{ width: ganttCols.estCost, textAlign: 'center', padding: '0 0.25rem', flexShrink: 0, position: 'relative', borderRight: '1px solid #cbd5e1' }}>Rem ${ganttResizeHandle('estCost')}</div>}
           {!gh('start') && <div onContextMenu={e => ganttHeaderContextMenu(e, 'start', 'Start')} style={{ width: ganttCols.start, textAlign: 'center', padding: '0 0.25rem', flexShrink: 0, position: 'relative', borderRight: '1px solid #cbd5e1' }}>Start{ganttResizeHandle('start')}</div>}
           {!gh('end') && <div onContextMenu={e => ganttHeaderContextMenu(e, 'end', 'End')} style={{ width: ganttCols.end, textAlign: 'center', padding: '0 0.25rem', flexShrink: 0, position: 'relative', borderRight: '1px solid #cbd5e1' }}>End{ganttResizeHandle('end')}</div>}
           {!gh('dur') && <div onContextMenu={e => ganttHeaderContextMenu(e, 'dur', 'Duration')} style={{ width: ganttCols.dur, textAlign: 'center', padding: '0 0.25rem', flexShrink: 0, position: 'relative', borderRight: '1px solid #cbd5e1' }}>Dur{ganttResizeHandle('dur')}</div>}
@@ -2126,10 +2198,10 @@ const GanttView: React.FC<{
                 </div>
                 {!gh('ct') && <div style={{ width: ganttCols.ct, flexShrink: 0, borderRight: '1px solid #cbd5e1' }} />}
                 {!gh('estHrs') && <div style={{ width: ganttCols.estHrs, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 0.25rem', borderRight: '1px solid #cbd5e1', fontSize: '0.65rem', color: '#64748b' }}>
-                  {fmtHrs(group.estHrs)}
+                  {fmtHrs(group.remHrs)}
                 </div>}
                 {!gh('estCost') && <div style={{ width: ganttCols.estCost, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 0.25rem', borderRight: '1px solid #cbd5e1', fontSize: '0.65rem', color: '#64748b' }}>
-                  {fmtCompact(group.estCost)}
+                  {fmtCompact(group.remCost)}
                 </div>}
                 {!gh('start') && <div style={{ width: ganttCols.start, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRight: '1px solid #cbd5e1', fontSize: '0.6rem', color: '#64748b' }}>
                   {fmtDateShort(group.earliestStart)}
@@ -2167,18 +2239,29 @@ const GanttView: React.FC<{
 
       {/* Right panel - timeline */}
       <div style={{ flex: 1, overflow: 'auto' }} ref={ganttRef}>
-        {months.length === 0 ? (
+        {ganttPeriods.length === 0 ? (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', minHeight: '200px', color: '#64748b', fontSize: '0.85rem' }}>
             Set start/end dates to see the timeline
           </div>
         ) : (
         <div style={{ minWidth: totalWidth, position: 'relative' }}>
           <div style={{ display: 'flex', height: '28px', borderBottom: '1px solid #94a3b8', background: '#eef2f7', position: 'sticky', top: 0, zIndex: 2 }}>
-            {months.map(m => (
-              <div key={m.toISOString()} style={{ width: colWidth, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: 600, color: '#1e293b', borderRight: '1px solid #cbd5e1' }}>
-                {format(m, 'MMM yy')}
+            {ganttPeriods.map((m, i) => (
+              <div key={i} style={{ width: colWidth, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: 600, color: '#1e293b', borderRight: '1px solid #cbd5e1' }}>
+                {periodLabel(m)}
               </div>
             ))}
+            {/* Zoom toggle buttons */}
+            <div style={{ position: 'absolute', top: 2, right: 8, display: 'flex', gap: 2, zIndex: 2 }}>
+              {(['week', 'month', 'quarter', 'year'] as GanttZoom[]).map(z => (
+                <button key={z} onClick={() => setGanttZoom(z)}
+                  style={{ padding: '1px 6px', fontSize: '0.6rem', fontWeight: 600, cursor: 'pointer', borderRadius: 3,
+                    background: ganttZoom === z ? '#3b82f6' : '#fff', color: ganttZoom === z ? '#fff' : '#64748b',
+                    border: `1px solid ${ganttZoom === z ? '#3b82f6' : '#cbd5e1'}` }}>
+                  {z.charAt(0).toUpperCase() + z.slice(1)}
+                </button>
+              ))}
+            </div>
           </div>
 
           {costTypeGroups.map(group => {
@@ -2187,17 +2270,18 @@ const GanttView: React.FC<{
             const gStartDate = group.earliestStart ? new Date(group.earliestStart) : null;
             const gEndDate = group.latestEnd ? new Date(group.latestEnd) : null;
             let gBarLeft = 0, gBarWidth = 0;
-            if (gStartDate && gEndDate && firstMonth && gStartDate >= firstMonth) {
+            if (gStartDate && gEndDate && firstPeriod && gStartDate >= firstPeriod) {
               gBarLeft = dateToX(gStartDate) + 2;
-              const gEndDaysInMonth = new Date(gEndDate.getFullYear(), gEndDate.getMonth() + 1, 0).getDate();
-              const gBarRight = dateToX(gEndDate) + colWidth / gEndDaysInMonth;
-              gBarWidth = gBarRight - gBarLeft;
+              const gBarRight = dateToX(gEndDate) + (ganttZoom === 'month'
+                ? colWidth / new Date(gEndDate.getFullYear(), gEndDate.getMonth() + 1, 0).getDate()
+                : 0);
+              gBarWidth = Math.max(0, gBarRight - gBarLeft);
             }
             return (
               <React.Fragment key={`ct-${group.costType}`}>
                 {/* Group summary row in timeline */}
                 <div style={{ height: rowHeight, position: 'relative', borderBottom: '1px solid #94a3b8', backgroundColor: `${group.color}10` }}>
-                  {months.map((m, i) => (
+                  {ganttPeriods.map((m, i) => (
                     <div key={i} style={{ position: 'absolute', left: i * colWidth, top: 0, bottom: 0, width: colWidth, borderRight: '1px solid #e2e8f0' }} />
                   ))}
                   {gBarWidth > 0 && (
@@ -2212,13 +2296,24 @@ const GanttView: React.FC<{
                   const startDate = ymdToDate(item.start_date);
                   const endDate = ymdToDate(item.end_date);
                   let barLeft = 0, barWidth = 0;
-                  if (startDate && endDate && firstMonth && startDate >= firstMonth) {
+                  if (startDate && endDate && firstPeriod && startDate >= firstPeriod) {
                     barLeft = dateToX(startDate) + 2;
-                    const endDaysInMonth = new Date(endDate.getFullYear(), endDate.getMonth() + 1, 0).getDate();
-                    const barRight = dateToX(endDate) + colWidth / endDaysInMonth;
-                    barWidth = barRight - barLeft;
+                    const barRight = dateToX(endDate) + (ganttZoom === 'month'
+                      ? colWidth / new Date(endDate.getFullYear(), endDate.getMonth() + 1, 0).getDate()
+                      : 0);
+                    barWidth = Math.max(0, barRight - barLeft);
                   }
-                  const barColor = COST_TYPE_COLORS[item.cost_types?.[0] || 1];
+                  // Per-item progress and past-due state
+                  const isQtyDrivenG = new Set(['EA', 'LS', 'LF']).has((item.quantity_uom || '').toUpperCase());
+                  const estQtyG = parseNum(item.quantity);
+                  const jtdQtyG = parseNum(item.quantity_installed);
+                  const jtdCostG = parseNum(item.total_jtd_cost);
+                  const estCostG = parseNum(item.total_est_cost);
+                  const pctCompG = isQtyDrivenG && estQtyG > 0 ? Math.round(jtdQtyG / estQtyG * 100) : parseNum(item.percent_complete);
+                  const projCostG = pctCompG > 0 ? Math.max(jtdCostG / (pctCompG / 100), jtdCostG) : jtdCostG > estCostG ? jtdCostG : estCostG;
+                  const remCostG = Math.max(0, projCostG - jtdCostG);
+                  const isPastDueG = !!(endDate && endDate < today && remCostG > 0);
+                  const barColor = isPastDueG ? '#dc2626' : COST_TYPE_COLORS[item.cost_types?.[0] || 1];
                   const isDraggingThis = barDragOffset?.itemId === item.id;
                   const dragDelta = isDraggingThis ? barDragOffset.deltaX : 0;
                   const isResizingThis = barResizeOffset?.itemId === item.id;
@@ -2239,7 +2334,7 @@ const GanttView: React.FC<{
                   return (
                     <div key={item.id} style={{ height: rowHeight, position: 'relative', borderBottom: '1px solid #cbd5e1', cursor: 'pointer' }}
                       onClick={() => { if (dragOccurredRef.current) { dragOccurredRef.current = false; return; } onEdit(item); }}>
-                      {months.map((m, i) => (
+                      {ganttPeriods.map((m, i) => (
                         <div key={i} style={{ position: 'absolute', left: i * colWidth, top: 0, bottom: 0, width: colWidth, borderRight: '1px solid #e2e8f0' }} />
                       ))}
                       {barWidth > 0 && (
@@ -2266,6 +2361,10 @@ const GanttView: React.FC<{
                           }}
                           onMouseEnter={e => { if (!barDragRef.current && !barResizeRef.current) e.currentTarget.style.backgroundColor = barColor + '50'; }}
                           onMouseLeave={e => { if (!barDragRef.current && !barResizeRef.current) e.currentTarget.style.backgroundColor = barColor + '30'; }}>
+                          {/* Progress fill (JTD done portion) */}
+                          {pctCompG > 0 && pctCompG <= 100 && (
+                            <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${pctCompG}%`, backgroundColor: barColor + '70', borderRadius: '3px 0 0 3px', pointerEvents: 'none' }} />
+                          )}
                           {/* Left resize handle */}
                           <div style={{
                             position: 'absolute', left: 0, top: 0, bottom: 0, width: '6px',
@@ -2355,6 +2454,21 @@ const GanttRow: React.FC<{
   const dur = getDuration(item.start_date, item.end_date);
   const dateLocked = (item.linked_resolved_count || 0) > 0;
 
+  // Remaining cost/hours for this row (mirrors GridRow logic)
+  const gEstQty = parseNum(item.quantity); const gJtdQty = parseNum(item.quantity_installed);
+  const gEstHrs = parseNum(item.total_est_hours); const gEstCost = parseNum(item.total_est_cost);
+  const gJtdHrs = parseNum(item.total_jtd_hours); const gJtdCost = parseNum(item.total_jtd_cost);
+  const gIsQtyDriven = new Set(['EA', 'LS', 'LF']).has((item.quantity_uom || '').toUpperCase());
+  const gPctComp = gIsQtyDriven && gEstQty > 0 ? Math.round(gJtdQty / gEstQty * 100) : parseNum(item.percent_complete);
+  const gProjCost = gPctComp > 0 ? Math.max(gJtdCost / (gPctComp / 100), gJtdCost) : gJtdCost > gEstCost ? gJtdCost : gEstCost;
+  const gRemCost = Math.max(0, gProjCost - gJtdCost);
+  const gEffRate = gJtdHrs > 0 ? gJtdCost / gJtdHrs : gEstHrs > 0 ? gEstCost / gEstHrs : 0;
+  const gRemHrs = gEffRate > 0 ? gRemCost / gEffRate : Math.max(0, gEstHrs - gJtdHrs);
+  const gEndDateObj = item.end_date ? ymdToDate(item.end_date) : null;
+  const gIsPastDue = !!(gEndDateObj && gEndDateObj < startOfDay(new Date()) && gRemCost > 0);
+  const gHasNoDates = !item.start_date || !item.end_date;
+  const gRowBg = gIsPastDue ? '#fef2f2' : undefined;
+
   const handleDateChange = (field: 'start_date' | 'end_date', value: string) => {
     onUpdate(item.id, { [field]: value || null } as any);
   };
@@ -2392,7 +2506,7 @@ const GanttRow: React.FC<{
   const inputStyle: React.CSSProperties = { width: '100%', padding: '0 0.25rem', border: 'none', borderRadius: 0, fontSize: '0.7rem', fontFamily: 'inherit', color: '#1e293b', background: 'transparent', outline: 'none', boxSizing: 'border-box' as const, height: '100%' };
 
   return (
-    <div style={{ height: rowHeight, borderBottom: '1px solid #cbd5e1', display: 'flex', alignItems: 'stretch', fontSize: '0.7rem', backgroundColor: isSelected ? '#eff6ff' : undefined }}>
+    <div style={{ height: rowHeight, borderBottom: '1px solid #cbd5e1', display: 'flex', alignItems: 'stretch', fontSize: '0.7rem', backgroundColor: isSelected ? '#eff6ff' : gRowBg }}>
       <div style={{ width: ganttCols.sel, flexShrink: 0, borderRight: '1px solid #cbd5e1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <input type="checkbox" checked={isSelected} onChange={() => onToggleSelection(item.id)} style={{ cursor: 'pointer' }} />
       </div>
@@ -2402,11 +2516,16 @@ const GanttRow: React.FC<{
       <div style={{ ...cellStyle, width: ganttCols.gcLink, justifyContent: 'center', flexShrink: 0 }}>
         <PhaseGCLinkChips item={item} projectId={projectId} variant="badge" compact />
       </div>
-      <div style={{ ...cellStyle, width: ganttCols.phase, minWidth: 0, padding: '0 0.4rem', gap: '4px', overflow: 'hidden', cursor: 'pointer', flexShrink: 0 }}
+      <div style={{ ...cellStyle, width: ganttCols.phase, minWidth: 0, padding: '0 0.4rem', gap: '4px', overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
+        borderLeft: gIsPastDue ? '3px solid #dc2626' : undefined }}
         onClick={() => onEdit(item)}>
         {item.cost_types?.map(ct => (
           <span key={ct} style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', backgroundColor: COST_TYPE_COLORS[ct], flexShrink: 0 }} />
         ))}
+        {gIsPastDue && <PastDueTip remCost={gRemCost} endDate={item.end_date!} />}
+        {gHasNoDates && !gIsPastDue && (
+          <span style={{ display: 'inline-block', padding: '0 4px', backgroundColor: '#f59e0b', color: '#fff', borderRadius: '3px', fontSize: '0.6rem', fontWeight: 700, flexShrink: 0, lineHeight: '1.4' }}>NO DATES</span>
+        )}
         {item.has_provisional && (
           <span title="Provisional phase code — not yet from Vista" style={{ display: 'inline-block', padding: '0 4px', backgroundColor: '#fef9c3', color: '#854d0e', borderRadius: '3px', fontSize: '0.6rem', fontWeight: 700, flexShrink: 0, lineHeight: '1.2' }}>PROV</span>
         )}
@@ -2419,10 +2538,10 @@ const GanttRow: React.FC<{
         {item.cost_types?.map(ct => COST_TYPE_NAMES[ct]?.charAt(0)).join('')}
       </div>}
       {!hiddenCols.has('estHrs') && <div style={{ ...cellStyle, width: ganttCols.estHrs, justifyContent: 'center', padding: '0 0.25rem', flexShrink: 0, fontSize: '0.65rem' }}>
-        {fmtHrs(parseNum(item.total_est_hours))}
+        {fmtHrs(gRemHrs)}
       </div>}
       {!hiddenCols.has('estCost') && <div style={{ ...cellStyle, width: ganttCols.estCost, justifyContent: 'center', padding: '0 0.25rem', flexShrink: 0 }}>
-        {fmtCompact(parseNum(item.total_est_cost))}
+        {fmtCompact(gRemCost)}
       </div>}
       {!hiddenCols.has('start') && <div style={{ ...cellStyle, width: ganttCols.start, flexShrink: 0, position: 'relative', justifyContent: 'center', cursor: dateLocked ? 'default' : 'pointer' }} onClick={e => e.stopPropagation()}
         title={dateLocked ? 'Date is driven by linked GC schedule activities — unlink from the Link column to edit manually.' : undefined}>
@@ -3326,6 +3445,42 @@ const PastDueTip: React.FC<{ remCost: number; endDate: string }> = ({ remCost, e
   );
 };
 
+// Titan-styled no-dates tooltip — renders via portal, for items missing start or end date
+const NoDatesTag: React.FC = () => {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const tip = anchor ? createPortal((() => {
+    const rect = anchor.getBoundingClientRect();
+    const tipWidth = 270;
+    const left = Math.min(rect.left, window.innerWidth - tipWidth - 8);
+    const below = rect.bottom + 8;
+    const arrowLeft = Math.max(8, rect.left - left + rect.width / 2 - 7);
+    return (
+      <div style={{ position: 'fixed', top: below, left, width: tipWidth, zIndex: 9999, borderRadius: 8, boxShadow: '0 8px 32px rgba(0,0,0,0.22), 0 2px 8px rgba(0,0,0,0.12)', border: '1.5px solid #f59e0b', background: '#fff', pointerEvents: 'none' }}>
+        {/* up-arrow notch */}
+        <div style={{ position: 'absolute', top: -8, left: arrowLeft, width: 0, height: 0, borderLeft: '7px solid transparent', borderRight: '7px solid transparent', borderBottom: '8px solid #f59e0b' }} />
+        <div style={{ background: 'linear-gradient(135deg, #1e2a4a 0%, #2d3f6e 100%)', padding: '8px 12px', borderRadius: '6px 6px 0 0', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#fff' }}>⚠ No Dates — Cost Cannot Be Scheduled</span>
+        </div>
+        <div style={{ padding: '10px 12px', fontSize: '0.72rem', color: '#1e293b', lineHeight: 1.6 }}>
+          <div>This item has no start or end date. Remaining cost cannot be distributed over time until dates are assigned.</div>
+          <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid #f1f5f9', color: '#475569', borderLeft: '3px solid #f59e0b', paddingLeft: 8 }}>
+            Assign start and end dates using the date columns or by dragging in the Gantt view.
+          </div>
+        </div>
+      </div>
+    );
+  })(), document.body) : null;
+  return (
+    <>
+      <span onMouseEnter={e => setAnchor(e.currentTarget)} onMouseLeave={() => setAnchor(null)}
+        style={{ display: 'inline-block', padding: '0 4px', backgroundColor: '#f59e0b', color: '#fff', borderRadius: '3px', fontSize: '0.6rem', fontWeight: 700, flexShrink: 0, lineHeight: '1.4', cursor: 'default' }}>
+        NO DATES
+      </span>
+      {tip}
+    </>
+  );
+};
+
 // Grid row with inline editing
 const GridRow: React.FC<{
   item: PhaseScheduleItem;
@@ -3568,10 +3723,15 @@ const GridRow: React.FC<{
     : itemGmPct !== null && itemGmPct < 10 ? '#fffbeb'
     : '#f0fdf4'
     : undefined;
+  const isNoDates = !item.start_date || !item.end_date;
   // Past-due overrides billable tint — highest priority row alert
-  const rowBg = !isSelected && isPastDueWithRemainder ? '#fef2f2' : billableRowBg;
+  // No-dates: amber-50 background (lower priority than past-due; skip if billable mode drives bg)
+  const rowBg = !isSelected && isPastDueWithRemainder ? '#fef2f2'
+    : !isSelected && isNoDates && !isPastDueWithRemainder && mode !== 'billable' ? '#fffbeb'
+    : billableRowBg;
   const rowBorderColor = isPastDueWithRemainder ? '#dc2626'
     : billableRowBg ? (isUnrated || (itemGmPct !== null && itemGmPct < 0) ? '#dc2626' : itemGmPct !== null && itemGmPct < 10 ? '#d97706' : '#10b981')
+    : isNoDates ? '#f59e0b'
     : undefined;
 
   const bg = (tint: string) => isSelected ? '#eff6ff' : tint;
@@ -3602,6 +3762,9 @@ const GridRow: React.FC<{
           ))}
           {isPastDueWithRemainder && (
             <PastDueTip remCost={remCost} endDate={item.end_date!} />
+          )}
+          {isNoDates && !isPastDueWithRemainder && (
+            <NoDatesTag />
           )}
           {item.has_provisional && (
             <span title="Provisional phase code — not yet from Vista" style={{ display: 'inline-block', padding: '0 4px', backgroundColor: '#fef9c3', color: '#854d0e', borderRadius: '3px', fontSize: '0.6rem', fontWeight: 700, flexShrink: 0, lineHeight: '1.2' }}>PROV</span>
