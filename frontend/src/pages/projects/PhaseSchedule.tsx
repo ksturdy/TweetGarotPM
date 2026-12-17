@@ -2417,8 +2417,16 @@ const GanttView: React.FC<{
                                 originalStartDate: startDate, originalEndDate: endDate, dragStarted: false,
                               };
                             }} />
-                          <span style={{ fontSize: '0.65rem', color: '#1e293b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
+                          <span style={{ fontSize: '0.65rem', color: '#1e293b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1, position: 'relative', zIndex: 1 }}>
                             {item.name}
+                            {pctCompG > 0 && (
+                              <span style={{ marginLeft: 5, fontWeight: 700, color: isPastDueG ? '#fff' : '#1e293b', opacity: 0.85 }}>
+                                {pctCompG}%{item.quantity_uom ? ` · ${item.quantity_uom}` : ''}
+                              </span>
+                            )}
+                            {pctCompG === 0 && item.quantity_uom && (
+                              <span style={{ marginLeft: 5, opacity: 0.65, color: '#1e293b' }}>{item.quantity_uom}</span>
+                            )}
                           </span>
                           {/* Right resize handle */}
                           <div style={{
