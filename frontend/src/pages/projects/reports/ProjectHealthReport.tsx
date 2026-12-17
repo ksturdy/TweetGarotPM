@@ -182,11 +182,10 @@ const ProjectHealthReport: React.FC = () => {
   const [exporting, setExporting] = useState(false);
 
   // Report images state
-  const [reportImages, setReportImages] = useState<{ id: string; preview: string; b64: string; mediaType: string; name: string; isHero: boolean; libraryId?: number }[]>([]);
+  const [reportImages, setReportImages] = useState<{ id: string; preview: string; b64: string; mediaType: string; name: string; isHero: boolean; libraryId?: number; sourceUrl?: string }[]>([]);
   const imgUploadRef = useRef<HTMLInputElement>(null);
   const [showLibrary, setShowLibrary] = useState(false);
   const [libraryPick, setLibraryPick] = useState<number[]>([]);
-  const [libraryAdding, setLibraryAdding] = useState(false);
 
   // AI analysis state
   const [aiAnalysis, setAiAnalysis] = useState<string | null>(null);
@@ -386,14 +385,27 @@ const ProjectHealthReport: React.FC = () => {
     localStorage.setItem(`health-report-sched-mode-${pid}`, mode);
   };
 
+  const resolveB64 = async (img: typeof reportImages[0]): Promise<{ b64: string; mediaType: string }> => {
+    if (img.b64) return { b64: img.b64, mediaType: img.mediaType };
+    if (img.sourceUrl) {
+      const result = await fetchPhotoAsB64(img.sourceUrl);
+      if (result) {
+        setReportImages(prev => prev.map(r => r.id === img.id ? { ...r, b64: result.b64, mediaType: result.mediaType } : r));
+        return result;
+      }
+    }
+    return { b64: '', mediaType: img.mediaType };
+  };
+
   const handleGenerateAnalysis = async () => {
     setAiGenerating(true);
     setAiError(null);
     try {
-      const images: AnalysisImage[] = reportImages
-        .filter(r => r.isHero)
-        .slice(0, 3)
-        .map(img => ({ mediaType: img.mediaType, data: img.b64 }));
+      const heroImgsRaw = reportImages.filter(r => r.isHero).slice(0, 3);
+      const resolved = await Promise.all(heroImgsRaw.map(resolveB64));
+      const images: AnalysisImage[] = resolved
+        .filter(r => r.b64)
+        .map(r => ({ mediaType: r.mediaType, data: r.b64 }));
       const { data } = await projectHealthAnalysisApi.analyze(pid, { schedulingMode, images });
       setAiAnalysis(data.analysis);
     } catch (err: any) {
@@ -464,25 +476,21 @@ const ProjectHealthReport: React.FC = () => {
     } catch { return null; }
   };
 
-  const handleLibraryConfirm = async () => {
+  const handleLibraryConfirm = () => {
     if (!libraryPick.length) return;
-    setLibraryAdding(true);
     const selected = libraryPhotos.filter(p => libraryPick.includes(p.id));
     const remaining = 10 - reportImages.length;
-    const newImgs = await Promise.all(selected.slice(0, remaining).map(async p => {
-      const result = await fetchPhotoAsB64(p.feed_url ?? p.url);
-      return {
-        id: `lib-${p.id}`,
-        preview: p.thumb_url ?? p.feed_url ?? p.url,
-        b64: result?.b64 ?? '',
-        mediaType: result?.mediaType ?? 'image/jpeg',
-        name: p.caption || p.file_name,
-        isHero: false,
-        libraryId: p.id,
-      };
+    const newImgs = selected.slice(0, remaining).map(p => ({
+      id: `lib-${p.id}`,
+      preview: p.thumb_url ?? p.feed_url ?? p.url,
+      b64: '',
+      mediaType: 'image/jpeg',
+      name: p.caption || p.file_name,
+      isHero: false,
+      libraryId: p.id,
+      sourceUrl: p.feed_url ?? p.url,
     }));
-    setReportImages(prev => [...prev, ...newImgs.filter(img => img.b64)].slice(0, 10));
-    setLibraryAdding(false);
+    setReportImages(prev => [...prev, ...newImgs].slice(0, 10));
     setShowLibrary(false);
     setLibraryPick([]);
   };
@@ -493,9 +501,11 @@ const ProjectHealthReport: React.FC = () => {
     if (enabled.length === 0) return;
     setExporting(true);
 
-    // Hero and progress images from local upload state
-    const heroImgs = reportImages.filter(r => r.isHero);
-    const progressImgs = reportImages;
+    // Resolve b64 for any library images that haven't been fetched yet
+    const allResolved = await Promise.all(reportImages.map(resolveB64));
+    const resolvedImages = reportImages.map((img, i) => ({ ...img, ...allResolved[i] }));
+    const heroImgs = resolvedImages.filter(r => r.isHero);
+    const progressImgs = resolvedImages;
 
     try {
       const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
@@ -1320,10 +1330,10 @@ const ProjectHealthReport: React.FC = () => {
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   onClick={handleLibraryConfirm}
-                  disabled={libraryPick.length === 0 || libraryAdding}
-                  style={{ padding: '7px 18px', background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 7, cursor: libraryPick.length === 0 || libraryAdding ? 'default' : 'pointer', fontSize: '0.875rem', fontWeight: 600, opacity: libraryPick.length === 0 ? 0.5 : 1 }}
+                  disabled={libraryPick.length === 0}
+                  style={{ padding: '7px 18px', background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 7, cursor: libraryPick.length === 0 ? 'default' : 'pointer', fontSize: '0.875rem', fontWeight: 600, opacity: libraryPick.length === 0 ? 0.5 : 1 }}
                 >
-                  {libraryAdding ? 'Loading…' : `Add${libraryPick.length > 0 ? ` (${libraryPick.length})` : ''} to Report`}
+                  {`Add${libraryPick.length > 0 ? ` (${libraryPick.length})` : ''} to Report`}
                 </button>
                 <button onClick={() => { setShowLibrary(false); setLibraryPick([]); }} style={{ width: 32, height: 32, border: '1px solid #e2e8f0', borderRadius: 7, cursor: 'pointer', background: '#f8fafc', color: '#64748b', fontSize: '1.1rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
               </div>

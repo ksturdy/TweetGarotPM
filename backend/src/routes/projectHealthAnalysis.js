@@ -63,15 +63,15 @@ router.post('/:projectId/analyze', async (req, res, next) => {
       ProjectScheduleSegment.getCostsByProject(projectId, tenantId).catch(() => []),
       WeeklyProduction.getWeeklyData(projectId, tenantId, from12, toDate).catch(() => null),
       ProjectLaborRate.list(projectId, tenantId).catch(() => []),
-      db.query(`SELECT status, due_date FROM rfis WHERE project_id = $1 AND tenant_id = $2`, [projectId, tenantId]),
-      db.query(`SELECT status, amount FROM change_orders WHERE project_id = $1 AND tenant_id = $2`, [projectId, tenantId]),
+      db.query(`SELECT status, due_date FROM rfis WHERE project_id = $1`, [projectId]),
+      db.query(`SELECT status, amount FROM change_orders WHERE project_id = $1`, [projectId]),
       db.query(`SELECT status, priority FROM field_issues WHERE project_id = $1 AND tenant_id = $2`, [projectId, tenantId]),
-      db.query(`SELECT status FROM submittals WHERE project_id = $1 AND tenant_id = $2`, [projectId, tenantId]),
+      db.query(`SELECT status FROM submittals WHERE project_id = $1`, [projectId]),
       db.query(
-        `SELECT body, amount, reasoning, cost_type, snapshot_date, recognized_in_financials
+        `SELECT body, amount, reasoning, cost_type, created_at, recognized_in_financials
            FROM projection_notes
           WHERE project_id = $1 AND tenant_id = $2 AND type = 'gain_fade'
-          ORDER BY snapshot_date DESC NULLS LAST LIMIT 15`,
+          ORDER BY created_at DESC NULLS LAST LIMIT 15`,
         [projectId, tenantId]
       ),
       schedulingMode === 'phase'
@@ -232,7 +232,7 @@ router.post('/:projectId/analyze', async (req, res, next) => {
       lines.push('=== GAIN/FADE NOTES ===');
       lines.push(`Total Gains: ${fmt$(totalGain)} | Total Fades: ${fmt$(Math.abs(totalFade))} | Net: ${fmt$(totalGain + totalFade)}`);
       for (const x of gfRows) {
-        const date = x.snapshot_date ? String(x.snapshot_date).slice(0, 10) : '?';
+        const date = x.created_at ? String(x.created_at).slice(0, 10) : '?';
         lines.push(`  ${date}: ${x.body} → ${fmt$(x.amount)}${x.recognized_in_financials ? ' [recognized in financials]' : ''}`);
         if (x.reasoning) lines.push(`    Reasoning: ${x.reasoning}`);
       }

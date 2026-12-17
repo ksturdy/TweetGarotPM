@@ -1,4 +1,4 @@
-import axios from 'axios';
+import api from './api';
 
 export interface AnalysisImage {
   mediaType: string;
@@ -18,5 +18,5 @@ export interface AnalyzeResponse {
 
 export const projectHealthAnalysisApi = {
   analyze: (projectId: number, body: AnalyzeRequest) =>
-    axios.post<AnalyzeResponse>(`/api/reports/project-health/${projectId}/analyze`, body),
+    api.post<AnalyzeResponse>(`/reports/project-health/${projectId}/analyze`, body),
 };
