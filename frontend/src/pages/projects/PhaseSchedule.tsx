@@ -3318,7 +3318,7 @@ const PastDueTip: React.FC<{ remCost: number; endDate: string }> = ({ remCost, e
   return (
     <>
       <span onMouseEnter={e => setAnchor(e.currentTarget)} onMouseLeave={() => setAnchor(null)}
-        style={{ display: 'inline-block', padding: '0 4px', backgroundColor: '#dc2626', color: '#fff', borderRadius: '3px', fontSize: '0.6rem', fontWeight: 700, flexShrink: 0, lineHeight: '1.4', cursor: 'help' }}>
+        style={{ display: 'inline-block', padding: '0 4px', backgroundColor: '#dc2626', color: '#fff', borderRadius: '3px', fontSize: '0.6rem', fontWeight: 700, flexShrink: 0, lineHeight: '1.4', cursor: 'default' }}>
         PAST DUE
       </span>
       {tip}
