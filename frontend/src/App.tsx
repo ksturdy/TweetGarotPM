@@ -161,6 +161,7 @@ import Rolling12Report from './pages/reports/Rolling12Report';
 import Budget2027Report from './pages/reports/Budget2027Report';
 import HistoricalRevenueReport from './pages/reports/HistoricalRevenueReport';
 import PhaseReport from './pages/reports/PhaseReport';
+import FadeAndGainReport from './pages/reports/FadeAndGainReport';
 import ProjectHealthReport from './pages/projects/reports/ProjectHealthReport';
 import ProjectLaborForecastReport from './pages/projects/reports/ProjectLaborForecastReport';
 import ProjectCashFlowReport from './pages/projects/reports/ProjectCashFlowReport';
@@ -580,6 +581,7 @@ const App: React.FC = () => {
                 <Route path="/reports/budget-2027" element={<Budget2027Report />} />
                 <Route path="/reports/historical-revenue" element={<HistoricalRevenueReport />} />
                 <Route path="/reports/phase-report" element={<PhaseReport />} />
+                <Route path="/reports/fade-gain" element={<FadeAndGainReport />} />
                 <Route path="/executive-report" element={<Navigate to="/reports/executive-report" />} />
                 <Route path="/risk-management/contract-reviews" element={<ContractReviewList />} />
                 <Route path="/risk-management/contract-reviews/upload" element={<ContractReviewUpload />} />

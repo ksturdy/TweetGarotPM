@@ -11,6 +11,7 @@ import AttachMoneyIcon from '@mui/icons-material/AttachMoney';
 import EngineeringIcon from '@mui/icons-material/Engineering';
 import HealthAndSafetyIcon from '@mui/icons-material/HealthAndSafety';
 import CompareArrowsIcon from '@mui/icons-material/CompareArrows';
+import SyncAltIcon from '@mui/icons-material/SyncAlt';
 import CalendarViewMonthIcon from '@mui/icons-material/CalendarViewMonth';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
@@ -113,6 +114,14 @@ const reports = [
     desc: 'Snapshot-to-snapshot deltas, notes, tasks, and gain/fade per project',
     color: '#0891b2',
     bg: '#ecfeff',
+  },
+  {
+    name: 'Gain & Fade Report',
+    Icon: SyncAltIcon,
+    path: '/reports/fade-gain',
+    desc: 'Margin growth and erosion across projects — drill into root causes by PM, department, category, and affected groups',
+    color: '#4338ca',
+    bg: '#eef2ff',
   },
   {
     name: 'Rolling 12 Revenue',
